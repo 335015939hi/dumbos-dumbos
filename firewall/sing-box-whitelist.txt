@@ -7,3 +7,9 @@ streetviewpixels-pa.googleapis.com
 firebaseinstallations.googleapis.com
 fonts.gstatic.com
 
+media.falundafa.org
+media2.falundafa.org
+media1.falundafa.org
+media2.minghui.org
+media.minghui.org
+media1.minghui.org
