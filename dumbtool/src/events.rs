@@ -29,6 +29,54 @@ pub struct Event {
     pub extra: Option<String>,
 }
 
+pub struct EventsList {
+    data: Vec<Event>,
+}
+
+impl EventsList {
+    pub fn new() -> Self {
+        let mut new_list: Vec<Event> = vec![];
+        EventsList::list_reload(&mut new_list);
+        Self { data: new_list }
+    }
+    pub fn reload(&mut self) {
+        EventsList::list_reload(&mut self.data);
+    }
+    pub fn get(&self) -> &Vec<Event> {
+        &self.data
+    }
+
+    fn list_reload(list: &mut Vec<Event>) {
+        let events_table = EVENTS_TABLE.get().unwrap().lock().unwrap();
+        let mut error: String;
+        let new_len = events_table.len();
+        let old_len: u64 = list.len() as u64;
+        let mut new_events_list: Vec<Event> = vec![];
+        for i in old_len..new_len {
+            error = format!("event {i} missing");
+            let event = match events_table.get(i) {
+                Ok(v) => v,
+                Err(e) => {
+                    error = e.to_string();
+                    None
+                }
+            };
+            let event = match event {
+                Some(v) => v,
+                //there's already an error with the event table. no need to complicate things by
+                //dispatching more events
+                //also possible deadlock if we try to add this event
+                None => Event::error(&"retrieving events".into(), &error),
+            };
+            new_events_list.push(event);
+        }
+        drop(events_table);
+        for event in new_events_list {
+            list.insert(0, event);
+        }
+    }
+}
+
 pub static EVENTS_TABLE: OnceLock<Mutex<EventsTable>> = OnceLock::new();
 
 impl fmt::Display for Event {
