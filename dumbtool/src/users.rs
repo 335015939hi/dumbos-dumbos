@@ -5,6 +5,7 @@ use anyhow::Result;
 use anyhow::bail;
 use anyhow::ensure;
 use core::fmt;
+use std::ffi::OsString;
 use std::fs;
 
 pub struct DumbUser {
@@ -110,6 +111,19 @@ impl DumbUser {
     }
     pub fn path(&self) -> &String {
         &self.datapath
+    }
+
+    pub fn uploaded_data_files(&self) -> Result<Vec<OsString>> {
+        let mut result: Vec<OsString> = vec![];
+        for file in std::fs::read_dir(self.path())? {
+            let file = file?;
+            let basename = file.file_name().to_string_lossy().into_owned();
+            let file = file.path().into_os_string();
+            if basename.starts_with(consts::UPLOAD_FILE_PREFIX) {
+                result.push(file);
+            }
+        }
+        Ok(result)
     }
 }
 

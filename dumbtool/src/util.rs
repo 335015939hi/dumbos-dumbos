@@ -1,3 +1,5 @@
+use anyhow::Result;
+use std::ffi::OsString;
 use std::fs;
 use std::io::{self, Read, Write};
 
@@ -17,4 +19,9 @@ pub fn write_file(path: &String, data: &Vec<u8>) -> io::Result<()> {
     } else {
         return fs::write(path, data);
     }
+}
+
+pub fn file_size(path: &OsString) -> Result<u64> {
+    let metadata = fs::metadata(path)?;
+    Ok(metadata.len())
 }
