@@ -19,7 +19,7 @@ use ratatui::{
 
 use tui_input::{Input, backend::crossterm::EventHandler};
 
-pub const DEFAULT_STATUS: &str = "↑/↓ or j/k movess, Enter/Space selects, q/Esc returns";
+pub const DEFAULT_STATUS: &str = "↑↓/jk movess, Enter/Space selects, q/Esc returns";
 
 //draw a menu once, and return after a keypress
 pub fn render_once(
@@ -98,6 +98,25 @@ pub fn simple(
             _ => {}
         }
     }
+}
+
+pub fn simple_navigate(
+    terminal: &mut DefaultTerminal,
+    title: &str,
+    items: &Vec<String>,
+    state: &mut ListState,
+    status: Option<&str>,
+) -> std::io::Result<KeyCode> {
+    let menu = List::new(items.iter().map(|s| ListItem::new(s.as_str())))
+        .block(Block::default().title(title).borders(Borders::ALL))
+        .highlight_style(
+            Style::default()
+                .fg(Color::Yellow)
+                .add_modifier(Modifier::BOLD),
+        )
+        .highlight_symbol("> ");
+
+    navigate(terminal, &menu, state, status)
 }
 
 pub fn simple_menu(

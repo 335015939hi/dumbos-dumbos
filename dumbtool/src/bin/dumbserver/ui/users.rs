@@ -14,6 +14,7 @@ use ratatui::widgets::List;
 use ratatui::widgets::ListItem;
 use ratatui::widgets::ListState;
 use std::ffi::OsString;
+use std::fs;
 
 fn new_user_dialog(terminal: &mut DefaultTerminal, directory: &String) -> Result<()> {
     let mut fields: Vec<String> = vec![];
@@ -42,63 +43,109 @@ fn new_user_dialog(terminal: &mut DefaultTerminal, directory: &String) -> Result
 fn user_details_dialog_uploaded_files(
     terminal: &mut DefaultTerminal,
     filelist: &Vec<OsString>,
+    user: &String,
 ) -> Result<()> {
-    let mut fields: Vec<String> = vec![];
-    let mut totalsize: u64 = 0;
-    for file in filelist {
-        let basename = std::path::Path::new(&file).file_name().unwrap_or(file);
-        let basename = basename.to_string_lossy().into_owned();
-
-        let filesize = match util::file_size(file) {
-            Ok(v) => {
-                totalsize += v;
-                humansize::format_size(v, humansize::BINARY)
-            }
-            Err(e) => {
-                format!("{e}")
-            }
-        };
-
-        let filetype: String = match std::process::Command::new("file").arg(file).output() {
-            Ok(v) => {
-                if v.status.success() {
-                    let v: String = String::from_utf8_lossy(&v.stdout).into();
-                    let file = file.to_string_lossy().into_owned();
-                    let v = v.strip_prefix((file + ": ").as_str()).unwrap_or(v.as_str());
-                    let v = v.trim();
-                    v.into()
-                } else {
-                    (String::from_utf8_lossy(&v.stderr) + String::from_utf8_lossy(&v.stdout)).into()
-                }
-            }
-            Err(e) => {
-                format!("{e}")
-            }
-        };
-
-        let file = format!("{basename} ({filesize}) ({filetype})");
-        fields.push(file);
-    }
-
-    fields.push(format!(
-        "--Total:{}--",
-        humansize::format_size(totalsize, humansize::BINARY)
-    ));
-
-    let index_back = fields.len();
-    fields.push("--Back--".into());
-
     let mut liststate = ListState::default();
 
     loop {
-        liststate = menu::simple(terminal, "user", &fields, liststate)?;
-        match liststate.selected() {
-            None => break,
-            Some(selected) => {
-                if selected == index_back {
-                    break;
+        let mut fields: Vec<String> = vec![];
+        let index_first_file = fields.len();
+        let mut totalsize: u64 = 0;
+        for file in filelist {
+            let basename = std::path::Path::new(&file).file_name().unwrap_or(file);
+            let basename = basename.to_string_lossy().into_owned();
+
+            let filesize = match util::file_size(file) {
+                Ok(v) => {
+                    totalsize += v;
+                    humansize::format_size(v, humansize::BINARY)
                 }
+                Err(e) => {
+                    format!("{e}")
+                }
+            };
+
+            let filetype: String = match std::process::Command::new("file").arg(file).output() {
+                Ok(v) => {
+                    if v.status.success() {
+                        let v: String = String::from_utf8_lossy(&v.stdout).into();
+                        let file = file.to_string_lossy().into_owned();
+                        let v = v.strip_prefix((file + ": ").as_str()).unwrap_or(v.as_str());
+                        let v = v.trim();
+                        v.into()
+                    } else {
+                        (String::from_utf8_lossy(&v.stderr) + String::from_utf8_lossy(&v.stdout))
+                            .into()
+                    }
+                }
+                Err(e) => {
+                    format!("{e}")
+                }
+            };
+
+            let file = format!("{basename} ({filesize}) ({filetype})");
+            fields.push(file);
+        }
+        let index_last_file = fields.len() - 1;
+
+        let totalsize = humansize::format_size(totalsize, humansize::BINARY);
+
+        let index_back = fields.len();
+        fields.push("--Back--".into());
+
+        let key = menu::simple_navigate(
+            terminal,
+            format!("{user}'s files ({totalsize})").as_str(),
+            &fields,
+            &mut liststate,
+            Some("z tries decompress, ↑↓/jk moves, Enter/Space selects, q/Esc returns"),
+        )?;
+        match key {
+            KeyCode::Enter | KeyCode::Char(' ') => match liststate.selected() {
+                None => {}
+                Some(selected) => {
+                    if selected == index_back {
+                        break;
+                    }
+                }
+            },
+            KeyCode::Char('q') | KeyCode::Char('Q') | KeyCode::Esc => {
+                break;
             }
+            KeyCode::Char('z') | KeyCode::Char('Z') => match liststate.selected() {
+                None => {}
+                Some(selected) => {
+                    if selected >= index_first_file && selected <= index_last_file {
+                        let file = &filelist[selected - index_first_file];
+                        match std::process::Command::new("atool")
+                            .arg("-c")
+                            .arg(file)
+                            .output()
+                        {
+                            Err(e) => {
+                                let _ = dialog::error(terminal, &e.into());
+                            }
+                            Ok(mut output) => {
+                                if output.status.success() {
+                                    let output = output.stdout;
+                                    match fs::write(file, output) {
+                                        Ok(_) => {}
+                                        Err(e) => {
+                                            let _ = dialog::error(terminal, &e.into());
+                                        }
+                                    }
+                                } else {
+                                    let mut text = output.stdout;
+                                    text.append(&mut output.stderr);
+                                    let text = String::from_utf8_lossy(&text);
+                                    let _ = dialog::text(terminal, &text, Some("atool failed"));
+                                }
+                            }
+                        }
+                    }
+                }
+            },
+            _ => {}
         }
     }
     Ok(())
@@ -144,7 +191,11 @@ fn user_details_dialog(terminal: &mut DefaultTerminal, user: &DumbUser) -> Resul
                     break;
                 } else if selected == index_uploaded_files {
                     if !uploaded_filelist_error {
-                        user_details_dialog_uploaded_files(terminal, &uploaded_filelist)?;
+                        user_details_dialog_uploaded_files(
+                            terminal,
+                            &uploaded_filelist,
+                            user.fancyname(),
+                        )?;
                     }
                 }
             }
