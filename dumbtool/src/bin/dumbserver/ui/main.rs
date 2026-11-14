@@ -32,7 +32,7 @@ fn app(terminal: &mut DefaultTerminal) -> Result<()> {
                 3 => break,
                 //manage codes option
                 0 => {
-                    crate::io::codes::main(terminal)?;
+                    crate::ui::codes::main(terminal)?;
                 }
                 //manage users
                 1 => {

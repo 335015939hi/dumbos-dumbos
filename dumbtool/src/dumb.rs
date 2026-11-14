@@ -19,6 +19,7 @@ struct DUMB_PAYLOAD {
 pub struct DumbPayload {
     ptr: *mut DUMB_PAYLOAD,
     size: usize,
+    pub is_personal: bool,
 }
 
 impl Drop for DumbPayload {
@@ -49,6 +50,7 @@ pub fn u8_to_dumbpayload_nocheck(data: &Vec<u8>) -> Result<DumbPayload> {
         Ok(DumbPayload {
             ptr: ptr as *mut DUMB_PAYLOAD,
             size: data.len(),
+            is_personal: false,
         })
     }
 }
@@ -188,6 +190,7 @@ pub fn create_new() -> Result<DumbPayload> {
     return Ok(DumbPayload {
         ptr: new_payload,
         size: size,
+        is_personal: false,
     });
 }
 
@@ -221,6 +224,7 @@ pub fn read_from_file(path: &String) -> Result<DumbPayload> {
     return Ok(DumbPayload {
         ptr: payload,
         size: size,
+        is_personal: false,
     });
 }
 
@@ -436,6 +440,7 @@ pub fn payload_clone(payload: &DumbPayload) -> Result<DumbPayload> {
     Ok(DumbPayload {
         ptr: ptr as *mut DUMB_PAYLOAD,
         size: payload.size,
+        is_personal: false,
     })
 }
 

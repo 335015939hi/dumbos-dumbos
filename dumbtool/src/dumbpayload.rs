@@ -1,8 +1,12 @@
 use crate::consts;
 use crate::dumb;
 use crate::dumb::DumbPayload;
+use crate::dumbutil;
+use crate::events::Event;
+use crate::users::DumbUser;
 use crate::util;
 use anyhow::Result;
+use std::path::Path;
 
 impl DumbPayload {
     pub fn new() -> Result<Self> {
@@ -16,6 +20,109 @@ impl DumbPayload {
     }
     pub fn clone(&self) -> Result<Self> {
         dumb::payload_clone(self)
+    }
+
+    pub fn get(
+        directory: &String,
+        code: &String,
+        user: Option<&DumbUser>,
+        log_rejects: bool,
+    ) -> Result<Option<Self>> {
+        let username = match user {
+            Some(user) => user.name(),
+            None => &"<System>".into(),
+        };
+
+        let code_path_global;
+        let code_path_user;
+        match dumbutil::create_code_filename(directory, &String::from(""), code) {
+            Ok(path) => code_path_global = path,
+            Err(msg) => {
+                if log_rejects {
+                    let msg = format!("{msg}");
+                    Event::reject_code(username, code, false, &msg).dispatch();
+                }
+                return Ok(None);
+            }
+        }
+        match user {
+            None => {
+                code_path_user = "".into();
+            }
+            Some(_) => match dumbutil::create_code_filename(directory, username, code) {
+                Ok(path) => code_path_user = path,
+                Err(msg) => {
+                    if log_rejects {
+                        let msg = format!("{msg}");
+                        Event::reject_code(username, code, true, &msg).dispatch();
+                    }
+                    return Ok(None);
+                }
+            },
+        }
+        match user {
+            None => {}
+            Some(_) => match Path::new(&code_path_user).try_exists() {
+                Ok(v) => match v {
+                    true => match DumbPayload::from_file(&code_path_user) {
+                        Ok(mut v) => {
+                            v.is_personal = true;
+                            return Ok(Some(v));
+                        }
+                        Err(e) => {
+                            Event::error(
+                                &format!("getting '{code_path_user}' for {username}"),
+                                &format!("{e}"),
+                            )
+                            .dispatch();
+                            return Err(e);
+                        }
+                    },
+                    false => {}
+                },
+                Err(e) => {
+                    Event::error(
+                        &format!("getting '{code_path_user}' for {username}"),
+                        &format!("{e}"),
+                    )
+                    .dispatch();
+                    return Err(e.into());
+                }
+            },
+        }
+        match Path::new(&code_path_global).try_exists() {
+            Ok(v) => match v {
+                true => match DumbPayload::from_file(&code_path_global) {
+                    Ok(v) => {
+                        return Ok(Some(v));
+                    }
+                    Err(e) => {
+                        Event::error(
+                            &format!("getting '{code_path_global}' for {username}"),
+                            &format!("{e}"),
+                        )
+                        .dispatch();
+                        return Err(e);
+                    }
+                },
+                false => {
+                    if log_rejects {
+                        Event::reject_code(username, code, false, &"no code found".into())
+                            .dispatch();
+                    }
+                }
+            },
+            Err(e) => {
+                Event::error(
+                    &format!("getting '{code_path_global}' for {username}"),
+                    &format!("{e}"),
+                )
+                .dispatch();
+                return Err(e.into());
+            }
+        }
+
+        Ok(None)
     }
 
     pub fn write_to_file(&self, path: &String) -> Result<()> {
