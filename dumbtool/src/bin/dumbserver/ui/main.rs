@@ -31,7 +31,9 @@ fn app(terminal: &mut DefaultTerminal) -> Result<()> {
                 //shutdown option
                 3 => break,
                 //manage codes option
-                0 => {}
+                0 => {
+                    crate::io::codes::main(terminal)?;
+                }
                 //manage users
                 1 => {
                     crate::ui::users::main(terminal)?;
