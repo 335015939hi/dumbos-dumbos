@@ -1,7 +1,8 @@
 use axum::http::StatusCode;
+use dumbtool::dumb;
 use dumbtool::dumb::DumbPayload;
 use dumbtool::events::Event;
-use dumbtool::{dumb, users};
+use dumbtool::users;
 
 use crate::server;
 
@@ -27,11 +28,25 @@ pub async fn main(
     requestsig: &String,
     time: u64,
 ) -> Result<Vec<u8>, StatusCode> {
-    match server::dumb_verify_request(&directory, &user, &code, &requestid, &requestsig, time) {
+    let user = match users::DumbUser::get(directory, user) {
+        Ok(u) => match u {
+            Ok(u) => u,
+            Err(e) => {
+                Event::reject_code(user, code, false, &format!("{e}")).dispatch();
+                return Err(StatusCode::FORBIDDEN);
+            }
+        },
+        Err(e) => {
+            Event::error(&format!("getting user {user}"), &format!("{e}")).dispatch();
+            return Err(StatusCode::INTERNAL_SERVER_ERROR);
+        }
+    };
+
+    match server::dumb_verify_request(&user, &code, &requestid, &requestsig, time) {
         Ok(v) => match v {
             Ok(_) => {}
             Err(e) => {
-                Event::reject(user, &format!("using code {code}"), &e).dispatch();
+                Event::reject(user.name(), &format!("using code {code}"), &e).dispatch();
                 return Err(StatusCode::FORBIDDEN);
             }
         },
@@ -40,8 +55,6 @@ pub async fn main(
             return Err(StatusCode::INTERNAL_SERVER_ERROR);
         }
     }
-
-    let user = users::DumbUser::get(directory, user).unwrap();
 
     let dumbpayload = DumbPayload::get(directory, &code, Some(&user), true);
     let mut dumbpayload = match dumbpayload {

@@ -2,14 +2,12 @@ use crate::dumbcode;
 use crate::dumbupload;
 use axum::body::Bytes;
 use axum::http::StatusCode;
-use axum::http::Uri;
 use axum::{Router, extract::Query, routing::get, routing::post};
 use dumbtool::consts;
 use dumbtool::dumb;
-use dumbtool::dumbutil;
 use dumbtool::events;
 use dumbtool::tables;
-use dumbtool::util;
+use dumbtool::users::DumbUser;
 use serde::Deserialize;
 use std::sync::Mutex;
 use std::sync::OnceLock;
@@ -53,16 +51,12 @@ async fn dumbpost(Query(q): Query<DumbRequestParams>, data: Bytes) -> Result<Str
 }
 
 pub fn dumb_verify_request(
-    directory: &String,
-    user: &String,
+    user: &DumbUser,
     code: &String,
     requestid: &String,
     requestsig: &String,
     time: u64,
 ) -> Result<Result<(), String>, String> {
-    if dumb::verify_chars_username(user) == false {
-        return Ok(Err("bad characters found in username".into()));
-    }
     if dumb::verify_chars_secretcode(code) == false {
         return Ok(Err("bad characters found in secret code".into()));
     }
@@ -70,30 +64,17 @@ pub fn dumb_verify_request(
         return Ok(Err("bad characters found in requestid".into()));
     }
 
-    let user_requestid = user.clone() + "/" + requestid;
+    let user_requestid = user.name().clone() + "/" + requestid;
 
-    let user_pubkey_path = dumbutil::create_user_pubkey_path(directory, user);
-    let user_pubkey = util::read_file(&user_pubkey_path);
-    let user_pubkey = match user_pubkey {
-        Ok(key) => key,
-        Err(e) => {
-            if e.kind() == std::io::ErrorKind::NotFound {
-                return Err(format!("user {user} probably doesn't exist"));
-            } else {
-                return Err(format!(
-                    "error opening {user_pubkey_path}:{}",
-                    e.to_string()
-                ));
-            }
-        }
-    };
+    let user_pubkey = user.pubkey();
 
     let request_id_table = REQUEST_ID_TABLE.get().unwrap();
     match request_id_table.exists(user_requestid.as_str()) {
         Ok(v) => {
             if v {
                 return Ok(Err(format!(
-                    "user {user} tried to make a duplicate request (id={requestid})"
+                    "user {} tried to make a duplicate request (id={requestid})",
+                    user.name()
                 )));
             }
         }
@@ -103,11 +84,11 @@ pub fn dumb_verify_request(
     }
 
     match dumb::verify_dumbos_request(
-        &user,
+        &user.name(),
         &requestid,
         time,
         &requestsig,
-        &String::from_utf8(user_pubkey).unwrap(),
+        &String::from_utf8_lossy(user_pubkey).into(),
     ) {
         Ok(_) => {}
         Err(msg) => {

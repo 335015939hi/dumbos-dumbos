@@ -1,8 +1,8 @@
-use axum::http::StatusCode;
-
 use crate::server;
+use axum::http::StatusCode;
 use dumbtool::dumbutil;
 use dumbtool::events::Event;
+use dumbtool::users;
 use dumbtool::util;
 
 pub async fn main(
@@ -14,12 +14,26 @@ pub async fn main(
     time: u64,
     data: Vec<u8>,
 ) -> Result<String, StatusCode> {
-    match server::dumb_verify_request(&directory, &user, &code, &requestid, &requestsig, time) {
+    let user = match users::DumbUser::get(directory, user) {
+        Ok(u) => match u {
+            Ok(u) => u,
+            Err(e) => {
+                Event::reject_code(user, code, false, &format!("{e}")).dispatch();
+                return Err(StatusCode::FORBIDDEN);
+            }
+        },
+        Err(e) => {
+            Event::error(&format!("getting user {user}"), &format!("{e}")).dispatch();
+            return Err(StatusCode::INTERNAL_SERVER_ERROR);
+        }
+    };
+
+    match server::dumb_verify_request(&user, &code, &requestid, &requestsig, time) {
         Ok(v) => match v {
             Ok(_) => {}
             Err(e) => {
                 let e = format!("{e}");
-                Event::reject_upload(user, &e).dispatch();
+                Event::reject_upload(user.name(), &e).dispatch();
                 return Err(StatusCode::FORBIDDEN);
             }
         },
@@ -29,7 +43,7 @@ pub async fn main(
         }
     }
 
-    let upload_path = match dumbutil::create_upload_filename(directory, user) {
+    let upload_path = match dumbutil::create_upload_filename(directory, user.name()) {
         Ok(v) => v,
         Err(e) => {
             let e = format!("{e}");
@@ -50,6 +64,6 @@ pub async fn main(
         }
     }
 
-    Event::upload(user, &upload_path, file_size).dispatch();
+    Event::upload(user.name(), &upload_path, file_size).dispatch();
     Ok(String::from(""))
 }

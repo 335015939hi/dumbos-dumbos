@@ -11,7 +11,7 @@ use std::fs;
 pub struct DumbUser {
     name: String,
     fancyname: String,
-    pubkey: String,
+    pubkey: Vec<u8>,
     datapath: String,
 }
 
@@ -50,15 +50,15 @@ impl DumbUser {
         Ok(Self {
             name: username.into(),
             fancyname: fancyname.into(),
-            pubkey: public_key,
+            pubkey: public_key.into(),
             datapath: user_path,
         })
     }
-    pub fn get(directory: &String, username: &str) -> Result<Self> {
-        ensure!(
-            dumb::verify_chars_username(&username.into()),
-            "invalid characters in username"
-        );
+
+    pub fn get(directory: &String, username: &str) -> Result<Result<Self>> {
+        if !dumb::verify_chars_username(&username.into()) {
+            return Ok(Err(anyhow::anyhow!("invalid characters in username")));
+        }
 
         let user_path = dumbutil::create_user_path(directory, &username.into());
         let user_pubkey_path = dumbutil::create_user_pubkey_path(directory, &username.into());
@@ -75,14 +75,26 @@ impl DumbUser {
             }
         };
 
-        let pubkey = String::from_utf8(fs::read(user_pubkey_path)?)?;
+        let pubkey = fs::read(user_pubkey_path);
+        let pubkey = match pubkey {
+            Ok(v) => v,
+            Err(e) => {
+                if e.kind() == std::io::ErrorKind::NotFound {
+                    return Ok(Err(anyhow::anyhow!(format!(
+                        "user {username} does not exist"
+                    ))));
+                } else {
+                    bail!(e);
+                }
+            }
+        };
 
-        Ok(Self {
+        Ok(Ok(Self {
             name: username.into(),
             fancyname: fancyname,
             pubkey: pubkey,
             datapath: user_path,
-        })
+        }))
     }
     pub fn get_all(directory: &String) -> Result<Vec<Self>> {
         let mut user_list: Vec<DumbUser> = vec![];
@@ -93,7 +105,7 @@ impl DumbUser {
                 let username = maybeuser.file_name();
                 let username = username.to_string_lossy().into_owned();
                 if dumb::verify_chars_username(&username) {
-                    user_list.push(DumbUser::get(directory, username.as_str())?);
+                    user_list.push(DumbUser::get(directory, username.as_str())??);
                 }
             }
         }
@@ -106,7 +118,7 @@ impl DumbUser {
     pub fn fancyname(&self) -> &String {
         &self.fancyname
     }
-    pub fn pubkey(&self) -> &String {
+    pub fn pubkey(&self) -> &Vec<u8> {
         &self.pubkey
     }
     pub fn path(&self) -> &String {
