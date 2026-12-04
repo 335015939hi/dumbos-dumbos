@@ -14,47 +14,47 @@ singboxconfigtmp="$dir/sing-box.json.tmp"
 logfile="$dir/singbox.log"
 
 if [[ "$#" -gt 0 ]]; then
+  case "$1" in
+  add | del)
+    true
+    ;;
+  *)
+    echo "Invalid arguments"
+    exit 22
+    ;;
+  esac
+
+  cp "$allowlist" "$allowlisttmp"
+  for domain in "$@"; do
     case "$1" in
-    add | del)
-        true
-        ;;
-    *)
-        echo "Invalid arguments"
-        exit 22
-        ;;
+    add)
+      echo "$domain" >>"$allowlisttmp"
+      ;;
+    del)
+      grep -v -F -x -- "$domain" "$allowlisttmp" >"$allowlisttmp.tmp"
+      mv "$allowlisttmp.tmp" "$allowlisttmp"
+      ;;
     esac
+  done
+  mv "$allowlisttmp" "$allowlist"
 
-    cp "$allowlist" "$allowlisttmp"
-    for domain in "$@"; do
-        case "$1" in
-        add)
-            echo "$domain" >>"$allowlisttmp"
-            ;;
-        del)
-            grep -v -F -x -- "$domain" "$allowlisttmp" >"$allowlisttmp.tmp"
-            mv "$allowlisttmp.tmp" "$allowlisttmp"
-            ;;
-        esac
-    done
-    mv "$allowlisttmp" "$allowlist"
+  stop sing-box
+  start sing-box
 
-    stop sing-box
-    start sing-box
-
-    exit 0
+  exit 0
 fi
 
 mkdir -p "$dir"
 mkdir -p "$oldlogdir"
 
 if [[ -f "$logfile" ]]; then
-    newlogfile="$oldlogdir/sing-box-$(date '+%Y%m%d-%H%M%S').log"
-    mv "$logfile" "$newlogfile"
-    gzip -9 "$newlogfile"
+  newlogfile="$oldlogdir/sing-box-$(date '+%Y%m%d-%H%M%S').log"
+  mv "$logfile" "$newlogfile"
+  gzip -9 "$newlogfile"
 fi
 
 if [[ ! -f "$allowlist" ]]; then
-    touch "$allowlist"
+  touch "$allowlist"
 fi
 
 exec 1>"$logfile" 2>&1
@@ -111,7 +111,7 @@ cat <<'EOF' >"$singboxconfigtmp"
 EOF
 
 for line in $(cat "$allowlist" "$sysallowlist" | sort -u); do
-    echo "\"$line\"," >>"$singboxconfigtmp"
+  echo "\"$line\"," >>"$singboxconfigtmp"
 done
 
 cat <<'EOF' >>"$singboxconfigtmp"
@@ -119,7 +119,7 @@ cat <<'EOF' >>"$singboxconfigtmp"
         "domain_suffix": [
         ],
         "ip_cidr": [
-          "10.0.2.2"
+          "10.0.0.0/8", "192.168.0.0/16", "172.16.0.0/12", "fc00::/7"
         ],
         "outbound": "direct-out"
       },

@@ -13,3 +13,7 @@ media1.falundafa.org
 media2.minghui.org
 media.minghui.org
 media1.minghui.org
+
+fast.t-mobile.com
+mms.msg.eng.t-mobile.com
+proxy.mobile.att.net
