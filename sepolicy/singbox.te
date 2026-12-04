@@ -83,3 +83,30 @@ allow singbox node:tcp_socket node_bind;
 # Kernel statistics and network configuration.
 allow singbox proc_stat:file getattr;
 allow singbox proc_net:file rw_file_perms;
+
+
+allow singbox singbox:netlink_tcpdiag_socket { create_socket_perms_no_ioctl create setopt connect write nlmsg_read nlmsg_write nlmsg read };
+allow singbox singbox:capability { sys_ptrace };
+allow singbox domain:dir r_dir_perms;
+allow singbox domain:file r_file_perms;
+allow singbox self:global_capability_class_set sys_ptrace;
+
+# Read executable symlinks for processes in every domain.
+allow singbox domain:lnk_file {
+    read
+    getattr
+};
+# ============================================================
+# Process inspection and /proc access
+# ============================================================
+
+allow singbox domain:dir r_dir_perms;
+allow singbox domain:file r_file_perms;
+
+# Read /proc/<pid>/exe symlinks across all domains.
+allow singbox domain:lnk_file {
+    read
+    getattr
+};
+
+allow singbox self:global_capability_class_set sys_ptrace;

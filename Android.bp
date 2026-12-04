@@ -73,18 +73,8 @@ sh_binary {
 }
 
 sh_binary {
-    name:"dumbos-firewall.sh",
-    src:"firewall/dumbos-firewall.sh"
-}
-
-sh_binary {
     name:"dumbos-firewall-init.sh",
     src:"firewall/dumbos-firewall-init.sh"
-}
-
-sh_binary {
-    name:"dumbos-firewallctl.sh",
-    src:"firewall/dumbos-firewallctl.sh"
 }
 
 sh_binary {
@@ -92,21 +82,11 @@ sh_binary {
     src:"setpin.sh"
 }
 
-prebuilt_etc {
-    name: "dumbos-firewall.conf",
-    src: "firewall/dumbos-firewall.conf",
-    filename: "dumbos-firewall.conf",
-}
-
-prebuilt_etc {
-    name: "sing-box-whitelist",
-    src: "firewall/sing-box-whitelist.txt",
-    filename: "sing-box-whitelist",
-}
 sh_binary {
     name:"sing-box-wrapper.sh",
     src:"firewall/sing-box-wrapper.sh"
 }
+
 cc_prebuilt_binary {
     name: "sing-box",
     arch: {
