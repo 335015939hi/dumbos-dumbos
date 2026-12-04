@@ -6,7 +6,9 @@ use crate::events::Event;
 use crate::users::DumbUser;
 use crate::util;
 use anyhow::Result;
+use std::fs;
 use std::path::Path;
+use std::path::PathBuf;
 
 impl DumbPayload {
     pub fn new() -> Result<Self> {
@@ -129,6 +131,30 @@ impl DumbPayload {
             None => {}
         }
         DumbPayload::get_global(directory, code, user, log_rejects)
+    }
+    pub fn list_global(directory: &String) -> Result<Vec<String>> {
+        let mut list: Vec<String> = vec![];
+        for file in fs::read_dir(directory)? {
+            let file = file?;
+            let basename = file.file_name().to_string_lossy().into_owned();
+            if basename.starts_with(consts::CODE_FILE_PREFIX) {
+                let basename = basename.strip_prefix(consts::CODE_FILE_PREFIX).unwrap();
+                list.push(basename.into());
+            }
+        }
+        Ok(list)
+    }
+    pub fn list_private(user: &DumbUser) -> Result<Vec<String>> {
+        let mut list: Vec<String> = vec![];
+        for file in fs::read_dir(user.path())? {
+            let file = file?;
+            let basename = file.file_name().to_string_lossy().into_owned();
+            if basename.starts_with(consts::CODE_FILE_PREFIX) {
+                let basename = basename.strip_prefix(consts::CODE_FILE_PREFIX).unwrap();
+                list.push(basename.into());
+            }
+        }
+        Ok(list)
     }
 
     pub fn write_to_file(&self, path: &String) -> Result<()> {
