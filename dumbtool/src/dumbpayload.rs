@@ -6,9 +6,9 @@ use crate::events::Event;
 use crate::users::DumbUser;
 use crate::util;
 use anyhow::Result;
+use std::ffi::CString;
 use std::fs;
 use std::path::Path;
-use std::path::PathBuf;
 
 impl DumbPayload {
     pub fn new() -> Result<Self> {
@@ -252,21 +252,16 @@ impl DumbPayload {
         self.set_data(&apk_data)?;
         Ok(())
     }
-    pub fn command_firewall_allow(&mut self, apps: &Vec<String>) -> Result<()> {
-        self.set_command(&consts::CMD_FW_ALLOW.into())?;
-        self.set_data_stringlist(apps)
-    }
-    pub fn command_firewall_deny(&mut self, apps: &Vec<String>) -> Result<()> {
-        self.set_command(&consts::CMD_FW_DENY.into())?;
-        self.set_data_stringlist(apps)
-    }
-    pub fn command_singbox_allow(&mut self, domains: &Vec<String>) -> Result<()> {
+    pub fn command_singbox_add(&mut self, name: &String, data_file: &String) -> Result<()> {
         self.set_command(&consts::CMD_SINGBOX_ADD.into())?;
-        self.set_data_stringlist(domains)
+        let mut data = CString::new(name.clone()).unwrap().into_bytes_with_nul();
+        let mut config_data = util::read_file(&data_file)?;
+        data.append(&mut config_data);
+        self.set_data(&data)
     }
-    pub fn command_singbox_deny(&mut self, domains: &Vec<String>) -> Result<()> {
+    pub fn command_singbox_del(&mut self, name: &String) -> Result<()> {
         self.set_command(&consts::CMD_SINGBOX_REMOVE.into())?;
-        self.set_data_stringlist(domains)
+        self.set_data(&CString::new(name.clone()).unwrap().into_bytes_with_nul())
     }
     pub fn command_ok(&mut self) -> Result<()> {
         self.set_command_no_data(consts::CMD_OK)
@@ -276,8 +271,5 @@ impl DumbPayload {
     }
     pub fn command_file_import(&mut self) -> Result<()> {
         self.set_command_no_data(consts::CMD_FILE_IMPORT)
-    }
-    pub fn command_firewall_flush(&mut self) -> Result<()> {
-        self.set_command_no_data(consts::CMD_FW_FLUSH)
     }
 }

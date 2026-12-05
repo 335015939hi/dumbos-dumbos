@@ -101,21 +101,15 @@ struct DUMB_PAYLOAD {
 // (size of payload), struct DUMB_PAYLOAD payload, unsigned long size2, struct
 // DUMB_PAYLOAD payload2, ...
 #define CODE_CMD_COMPOSITE "composite"
-// add, remove, or flush list of internet-enabled apps. will reload firewall.
-// format (except CODE_CMD_FW_FLUSH, which has no data) is NULL seperated list
-// of app IDs
-#define CODE_CMD_FW_ALLOW "fw-allow"
-#define CODE_CMD_FW_DENY "fw-deny"
-#define CODE_CMD_FW_FLUSH "fw-flush"
-// temporarily add a internet enabled app, persists until firewall rules are
-// reloaded (reboot or another firewall command)
-#define CODE_CMD_FW_TEMP_ADD "fw-tmp-add"
-// add domain(s) to sing-box whitelist
-// format: NULL separated list of domains, NULL terminated
+// add a sing-box config file
+// format: <file name>\0<contents>
+// do not null terminate contents
 #define CODE_CMD_SINGBOX_ADD "singboxadd"
-// remove domain(s) from sing-box whitelist
-// format: NULL separated list of domains, NULL terminated
+// delete a sing-box config file
+// format: <file name>\0
 #define CODE_CMD_SINGBOX_REMOVE "singboxdel"
+#define SINGBOX_CONFIG_FILENAME_ALLOWED_CHARACTERS                             \
+  "qwertyuiopasdfghjklzxcvbnmQWERTYUIOPASDFGHJKLZXCVBNM.,1234567890-_=+:"
 
 // set expire date (epoch time, seconds)
 void dp_set_expire(struct DUMB_PAYLOAD *payload, time_t);

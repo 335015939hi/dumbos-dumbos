@@ -22,14 +22,6 @@
 #include "daemon.h"
 #include "util.h"
 
-// see firewall/
-#define FIREWALL_CONFFILE "/data/local/tmp/dumb/dumbos-firewall.conf"
-#define FIREWALL_RELOAD_SCRIPT "/system/bin/dumbos-firewall.sh"
-
-// a helper that transforms a NULL separated list of strings into
-// $ <argv0> <argv1> <strings>
-static int script_helper(int sockfd, char *argv0, char *argv1, char *data,
-                         size_t size);
 // commmand handlers.
 // return a malloc'ed string for info. put return status into *ret_val.
 #ifdef DEBUG_MODE
@@ -66,15 +58,7 @@ int payload_cmd_install_this(void *apk, size_t apk_size, int sockfd) {
   LOG_DEBUG("cmd_install_this()");
   int err;
   int fd;
-  // reload firewall before installing apps, to prevent stealing UID of
-  // previously allowed but uninstalled app
-  LOG_DEBUG("reloading firewall");
-  err = execv_wrapper(FIREWALL_RELOAD_SCRIPT,
-                      (char *[]){FIREWALL_RELOAD_SCRIPT, NULL});
-  if (err != 0) {
-    LOG_ERRNO(FIREWALL_RELOAD_SCRIPT "failed", err);
-    return err;
-  }
+
   LOG_DEBUG("cmd_install_this() apk_size=%ld", apk_size);
   char *path = malloc(PATH_MAX);
   if (path == NULL) {
@@ -320,119 +304,76 @@ int payload_cmd_files_export(int sockfd) {
   return 0;
 }
 
-enum FIREWALL_POLICY {
-  FIREWALL_POLICY_ALLOW,
-  FIREWALL_POLICY_DENY,
-  FIREWALL_POLICY_ALLOW_TEMP,
-};
-
-static int firewall_helper(int sockfd, enum FIREWALL_POLICY policy, char *data,
-                           size_t size) {
-  char *policy_str;
-  if (policy == FIREWALL_POLICY_ALLOW) {
-    policy_str = "allow";
-  } else if (policy == FIREWALL_POLICY_DENY) {
-    policy_str = "deny";
-  } else {
-    policy_str = "allow-temp";
-  }
-  return script_helper(sockfd, "/system/bin/dumbos-firewallctl.sh", policy_str,
-                       data, size);
-}
-
-static int script_helper(int sockfd, char *argv0, char *argv1, char *data,
-                         size_t size) {
-  LOG_DEBUG("script_helper_helper()");
-  if (size == 0) {
-    LOG_VERBOSE("script_helper(): empty data");
-    return 0;
-  }
-  if (*data == '\0' || size <= 1) {
-    LOG_ERR("script_helper(): malformed data");
+int payload_cmd_singbox_add(int sockfd, char *data, size_t size) {
+  LOG_DEBUG("payload_cmd_singbox_add()");
+  const char *filename = data;
+  size_t fname_len = strnlen(filename, size);
+  size_t config_size = size - fname_len - 1;
+  if (config_size <
+      2) { // should probably be at least 2 bytes for a valid config
+    LOG_ERROR("invalid sing box config size detected");
     return EINVAL;
   }
-  char *data_end = data + size - 1;
-  int str_num = 0;
-  char **str_list = NULL;
-  // safety:force last byte to be NULL
-  *data_end = '\0';
-  while (data < data_end) {
-    str_num++;
-    // why +3: we're going to pass this directly to execve, so leave 2 spaces
-    // for argv[0] and argv[1], and 1 space at the end for NULL string pointer
-    char **new_str_list = reallocarray(str_list, str_num + 3, sizeof(char *));
-    if (NULL == new_str_list) {
-      free(str_list);
-      LOG_ERRNO("failed to reallocarray", errno);
-      return errno;
-    }
-    str_list = new_str_list;
-    // skip 2 spaces for argv[0] and argv[1]
-    str_list[str_num + 1] = data;
-    LOG_DEBUG("found string '%s'", data);
-    data += strlen(data) + 1;
+  if (!check_allowed_chars(filename,
+                           SINGBOX_CONFIG_FILENAME_ALLOWED_CHARACTERS)) {
+    LOG_ERROR("invalid characters detected in singbox config filename '%s'",
+              filename);
+    return EINVAL;
   }
-  str_list[0] = argv0;
-  str_list[1] = argv1;
-  str_list[str_num + 2] = NULL;
 
-  int err;
-
-  LOG_DEBUG("execv_wrapper(\"%s\",...)", str_list[0]);
-  err = execv_wrapper(str_list[0], str_list);
-  free(str_list);
-  LOG_DEBUG("execv_wrapper() exited with %d", err);
-  if (err < 0) {
-    err = errno;
-    LOG_ERRNO("execv_wrapper() failed", err);
-    write_string(sockfd, "internal error");
-    return err;
-  } else if (err > 0) {
-    LOG_ERRNO("command failed", err);
-    write_string(sockfd, "internal error");
-    return err;
-  } else {
-    write_string(sockfd, "done");
-    return 0;
-  }
-}
-
-int payload_cmd_firewall_flush() {
-  LOG_VERBOSE("unlinking %s", FIREWALL_CONFFILE);
-  if (unlink(FIREWALL_CONFFILE) < 0 && errno != ENOENT) {
-    LOG_ERRNO("failed to unlink", errno);
+  const char *config_data = data + fname_len + 1;
+  char *config_path = NULL;
+  if (0 > asprintf(&config_path, "%s/%s", SING_BOX_CONFIGDIR, filename)) {
+    LOG_ERRNO("asprintf failed", errno);
     return errno;
   }
-  LOG_DEBUG("execv_wrapper(%s)", FIREWALL_RELOAD_SCRIPT);
-  int err = execv_wrapper(FIREWALL_RELOAD_SCRIPT,
-                          (char *const[]){FIREWALL_RELOAD_SCRIPT, NULL});
-  LOG_DEBUG("execv_wrapper exited with %d", err);
-  if (err < 0) {
-    LOG_ERRNO("execv_wrapper() failed", errno);
+  FILE *config_file = fopen(config_path, "wb");
+  if (NULL == config_file) {
+    LOG_ERROR("error opening '%s'", config_path);
+    LOG_ERRNO("failed to open config file", errno);
+    free(config_path);
     return errno;
-  } else if (err > 0) {
-    LOG_ERRNO("command failed", err);
-    return err;
-  } else {
-    return 0;
   }
-}
-int payload_cmd_firewall_add(int sockfd, void *data, size_t size) {
-  return firewall_helper(sockfd, FIREWALL_POLICY_ALLOW, data, size);
-}
-int payload_cmd_firewall_remove(int sockfd, void *data, size_t size) {
-  return firewall_helper(sockfd, FIREWALL_POLICY_DENY, data, size);
-}
-int payload_cmd_firewall_add_temp(int sockfd, void *data, size_t size) {
-  return firewall_helper(sockfd, FIREWALL_POLICY_ALLOW_TEMP, data, size);
-}
 
-int payload_cmd_singbox_add(int sockfd, char *data, size_t size) {
-  return script_helper(sockfd, "/system/bin/sing-box-wrapper.sh", "add", data,
-                       size);
-}
+  errno = 0;
+  if (config_size != fwrite(config_data, 1, config_size, config_file)) {
+    LOG_ERROR("failed writing to '%s'", config_path);
+    LOG_ERRNO("failed writing to file", errno);
+    fclose(config_file);
+    free(config_path);
+  }
 
+  fclose(config_file);
+  free(config_path);
+  return 0;
+}
 int payload_cmd_singbox_del(int sockfd, char *data, size_t size) {
-  return script_helper(sockfd, "/system/bin/sing-box-wrapper.sh", "del", data,
-                       size);
+  LOG_DEBUG("payload_cmd_singbox_del()");
+  if (data[size - 1] != '\0') {
+    LOG_ERROR("payload_cmd_singbox_del: malformed data");
+    return EINVAL;
+  }
+  if (!check_allowed_chars(data, SINGBOX_CONFIG_FILENAME_ALLOWED_CHARACTERS)) {
+    LOG_ERROR("invalid characters detected in singbox config filename '%s'",
+              data);
+    return EINVAL;
+  }
+
+  char *config_path = NULL;
+  if (0 > asprintf(&config_path, "%s/%s", SING_BOX_CONFIGDIR, data)) {
+    LOG_ERRNO("asprintf failed", errno);
+    return errno;
+  }
+
+  int err = unlink(config_path);
+  free(config_path);
+  if (err != 0) {
+    if (errno != ENOENT) { // do not treat file not found as error
+      LOG_ERRNO("payload_cmd_singbox_del: unlink failed", errno);
+      return errno;
+    } else {
+      LOG_WARN("payload_cmd_singbox_del: file '%s' not found", config_path);
+    }
+  }
+  return 0;
 }

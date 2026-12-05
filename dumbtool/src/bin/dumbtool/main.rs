@@ -126,23 +126,10 @@ enum PayloadCommand {
     /// allow an app, by package name, to access network. note that this is UID-based and certain
     /// apps (especially system apps) may share UIDs, allowing one app will allow all apps sharing
     /// the same UID
-    FirewallAllow {
-        /// package name of app, specify multiple times for multiple apps
-        app: Vec<String>,
-    },
-    /// revoke permission of app, by package name, from accessing network. note that this is UID-based and certain
-    /// apps (especially system apps) may share UIDs. make sure to remove all of them sharing the
-    /// same UID.
-    FirewallDeny {
-        /// package name of app, specify multiple times for multiple apps
-        app: Vec<String>,
-    },
-    /// reset the firewall permissions
-    FirewallFlush,
     /// allow domain to be connected, via sing-box
-    SingBoxAllow { domain: Vec<String> },
+    SingBoxAdd { name: String, data_file: String },
     /// remove a domain from sing-box's allow list
-    SingBoxDeny { domain: Vec<String> },
+    SingBoxDel { name: String },
 }
 
 fn main() -> Result<()> {
@@ -248,20 +235,11 @@ fn main() -> Result<()> {
             PayloadCommand::FileImport => {
                 cmdset::file_import(&filelist)?;
             }
-            PayloadCommand::FirewallAllow { app } => {
-                cmdset::firewall_allow(&filelist, &app)?;
+            PayloadCommand::SingBoxAdd { name, data_file } => {
+                cmdset::singbox_add(&filelist, &name, &data_file)?;
             }
-            PayloadCommand::FirewallDeny { app } => {
-                cmdset::firewall_deny(&filelist, &app)?;
-            }
-            PayloadCommand::FirewallFlush => {
-                cmdset::firewall_flush(&filelist)?;
-            }
-            PayloadCommand::SingBoxAllow { domain } => {
-                cmdset::singbox_allow(&filelist, &domain)?;
-            }
-            PayloadCommand::SingBoxDeny { domain } => {
-                cmdset::singbox_deny(&filelist, &domain)?;
+            PayloadCommand::SingBoxDel { name } => {
+                cmdset::singbox_deny(&filelist, &name)?;
             }
         },
     }

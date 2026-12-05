@@ -26,10 +26,6 @@ int payload_cmd_set_oem_unlock_enabled(bool enabled);
 int payload_cmd_composite(void *data, size_t size, time_t time, int sockfd);
 int payload_cmd_files_import(int sockfd);
 int payload_cmd_files_export(int sockfd);
-int payload_cmd_firewall_flush();
-int payload_cmd_firewall_add(int sockfd, void *data, size_t size);
-int payload_cmd_firewall_remove(int sockfd, void *data, size_t size);
-int payload_cmd_firewall_add_temp(int sockfd, void *data, size_t size);
 int payload_cmd_singbox_add(int sockfd, char *data, size_t size);
 int payload_cmd_singbox_del(int sockfd, char *data, size_t size);
 
