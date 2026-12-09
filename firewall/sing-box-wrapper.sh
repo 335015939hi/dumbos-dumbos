@@ -26,7 +26,7 @@ cat <<'EOF' >"$configdir/0000-base.json"
   "$schema": "https://sing-box.sagernet.org/schema.json",
 
   "log": {
-    "level": "info",
+    "level": "debug",
     "timestamp": true
   },
 
@@ -71,6 +71,12 @@ cat <<'EOF' >"$configdir/0000-base.json"
     "rules": [
       {
         "action": "sniff"
+      },
+      {
+        "protocol": [
+          "dns"
+        ],
+        "action": "hijack-dns"
       }
     ],
 
@@ -84,9 +90,12 @@ cat <<'EOF' >"$configdir/0001-global-allow.json"
   "route": {
     "rules": [
       {
-        "domain": [
+        "domain_suffix": [
           "falundafa.org",
-          "91-226-221-47.sslip.io"
+          "91-226-221-47.sslip.io",
+          "time.grapheneos.org",
+          "connectivitycheck.grapheneos.network",
+          "agnss.goog"
         ],
         "ip_cidr": [
           "10.0.2.2",
@@ -100,13 +109,22 @@ cat <<'EOF' >"$configdir/0001-global-allow.json"
 }
 EOF
 
-cat <<'EOF' >"$configdir/1000-org.thoughtcrime.securesms.json"
+cat <<'EOF' >"$configdir/1000-Signal-Phone-Message-Update.json"
 {
   "route": {
     "rules": [
       {
         "package_name": [
-          "org.thoughtcrime.securesms"
+          "org.thoughtcrime.securesms",
+          "com.android.messaging",
+          "com.android.phone",
+          "com.android.mms.service",
+          "com.samsung.slsi.telephony.oem.oemrilhookservice",
+          "com.android.stk",
+          "com.android.ons",
+          "com.android.providers.telephony",
+          "com.android.telephony.imsmedia",
+          "app.seamlessupdate.client"
         ],
         "action": "route",
         "outbound": "direct"
