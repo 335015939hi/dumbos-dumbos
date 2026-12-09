@@ -100,3 +100,30 @@ cc_prebuilt_binary {
     ignore_max_page_size: true,
     shared_libs: ["libc", "liblog", "libdl"], 
 }
+
+cc_prebuilt_binary {
+    name: "tesseract",
+    arch: {
+        arm64: {
+            srcs: ["ocr/tesseract.aarch64"],
+        },
+        x86_64:{
+            srcs: ["ocr/tesseract.x86_64"],
+        },
+    },
+    ignore_max_page_size: true,
+    shared_libs: ["libc", "liblog", "libdl"], 
+}
+
+
+prebuilt_etc {
+    name: "tesseract_data",
+    srcs: ["ocr/tessdata_fast-main/*.traineddata"],
+    relative_install_path: "tessdata",
+}
+
+prebuilt_etc {
+    name: "tesseract_data_scripts",
+    srcs: ["ocr/tessdata_fast-main/script/*.traineddata"],
+    relative_install_path: "tessdata/script",
+}
