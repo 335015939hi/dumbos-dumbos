@@ -43,6 +43,7 @@ allow singbox self:global_capability_class_set {
 # TUN interface.
 allow singbox self:tun_socket create;
 allow singbox tun_device:chr_file rw_file_perms;
+allow singbox tun_device:chr_file { ioctl };
 allowxperm singbox tun_device:chr_file ioctl {
     TUNGETIFF
     TUNSETIFF

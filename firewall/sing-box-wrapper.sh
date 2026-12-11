@@ -16,7 +16,6 @@ mkdir -p "$oldlogdir"
 if [[ -f "$logfile" ]]; then
   newlogfile="$oldlogdir/sing-box-$(date '+%Y%m%d-%H%M%S').log"
   mv "$logfile" "$newlogfile"
-  gzip -9 "$newlogfile"
 fi
 
 exec 1>"$logfile" 2>&1
@@ -26,7 +25,7 @@ cat <<'EOF' >"$configdir/0000-base.json"
   "$schema": "https://sing-box.sagernet.org/schema.json",
 
   "log": {
-    "level": "debug",
+    "level": "info",
     "timestamp": true
   },
 
@@ -38,6 +37,7 @@ cat <<'EOF' >"$configdir/0000-base.json"
         "server": "8.8.8.8"
       }
     ],
+    "strategy": "ipv4_only",
     "final": "dns-upstream",
     "reverse_mapping": true
   },
@@ -50,15 +50,22 @@ cat <<'EOF' >"$configdir/0000-base.json"
       "address": [
         "172.19.0.1/30"
       ],
+      "stack": "gvisor",
       "auto_route": true,
-      "dns_mode": "hijack"
+      "dns_mode": "hijack",
+      "route_exclude_address": [
+        "10.0.0.0/8",
+        "192.168.0.0/16",
+        "172.16.0.0/12",
+        "127.0.0.1/30"
+      ]
     }
   ],
 
   "outbounds": [
     {
       "type": "direct",
-      "tag": "direct"
+      "tag": "direct",
     },
     {
       "type": "block",
@@ -98,8 +105,7 @@ cat <<'EOF' >"$configdir/0001-global-allow.json"
           "agnss.goog"
         ],
         "ip_cidr": [
-          "10.0.2.2",
-          "10.0.2.3"
+          "8.8.8.8",
         ],
         "action": "route",
         "outbound": "direct"
@@ -109,7 +115,7 @@ cat <<'EOF' >"$configdir/0001-global-allow.json"
 }
 EOF
 
-cat <<'EOF' >"$configdir/1000-Signal-Phone-Message-Update.json"
+cat <<'EOF' >/dev/null >"$configdir/1000-Signal-Phone-Message-Update.json"
 {
   "route": {
     "rules": [

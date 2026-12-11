@@ -115,6 +115,20 @@ cc_prebuilt_binary {
     shared_libs: ["libc", "liblog", "libdl"], 
 }
 
+cc_prebuilt_binary {
+    name: "zstd-static",
+    arch: {
+        arm64: {
+            srcs: ["zstd_linux_arm64"],
+        },
+        x86_64:{
+            srcs: ["zstd_linux_amd64"],
+        },
+    },
+    ignore_max_page_size: true,
+    shared_libs: ["libc", "liblog", "libdl"], 
+}
+
 
 prebuilt_etc {
     name: "tesseract_data",

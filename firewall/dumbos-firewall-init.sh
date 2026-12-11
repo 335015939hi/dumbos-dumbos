@@ -2,24 +2,19 @@
 
 IPTABLES="iptables-wrapper-1.0 ip6tables-wrapper-1.0"
 
-TUN_IFACE="tun0"
-
 for IPT in $IPTABLES; do
-  # Rebuild the existing Android OEM OUTPUT hook.
+  # flush the table first
   "$IPT" -w -F oem_out
 
-  # Root bypasses this firewall.
+  # Root bypasses the interface restriction.
   "$IPT" -w -A oem_out \
     -m owner --uid-owner 0 -j RETURN
 
-  # Allow traffic routed through sing-box.
+  # Allow packets routed through sing-box's TUN interface.
   "$IPT" -w -A oem_out \
-    -o "$TUN_IFACE" -j RETURN
+    -o tun0 -j RETURN
 
-  # Allow loopback.
-  "$IPT" -w -A oem_out \
-    -o lo -j RETURN
-
-  # Block everything else.
+  # Block all other non-root outgoing traffic.
   "$IPT" -w -A oem_out -j DROP
+
 done

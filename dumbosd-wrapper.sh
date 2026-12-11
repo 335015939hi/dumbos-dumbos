@@ -14,13 +14,14 @@ logfile="$logdir/$(/system/bin/date '+%Y%m%d-%H%M%S').log"
 /system/bin/mkdir -p -- "$oldlogdir"
 
 for path in "$logdir"/*; do
-    [ -e "$path" ] || [ -L "$path" ] || continue
-    /system/bin/mv -- "$path" "$oldlogdir"/
-    /system/bin/gzip -9 "$oldlogdir/$(basename -- "$path")" &
+  [ -e "$path" ] || [ -L "$path" ] || continue
+  /system/bin/mv -- "$path" "$oldlogdir"/
 done
 
 exec >>"$logfile" 2>&1
 
 /system/bin/date
+
+echo '========DUMBOSD starting========'
 
 exec /system/bin/dumbosd --tmpdir="$tmpdir"
