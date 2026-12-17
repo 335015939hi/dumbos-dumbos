@@ -9,6 +9,9 @@ for IPT in $IPTABLES; do
   # Root bypasses the interface restriction.
   "$IPT" -w -A oem_out \
     -m owner --uid-owner 0 -j RETURN
+  # so does phone
+  "$IPT" -w -A oem_out \
+    -m owner --uid-owner 1001 -j RETURN
 
   # Allow packets routed through sing-box's TUN interface.
   "$IPT" -w -A oem_out \

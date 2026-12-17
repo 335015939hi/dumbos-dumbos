@@ -124,6 +124,7 @@ cat <<'EOF' >/dev/null >"$configdir/1000-Signal-Phone-Message-Update.json"
           "org.thoughtcrime.securesms",
           "com.android.messaging",
           "com.android.phone",
+          "android.uid.phone",
           "com.android.mms.service",
           "com.samsung.slsi.telephony.oem.oemrilhookservice",
           "com.android.stk",
