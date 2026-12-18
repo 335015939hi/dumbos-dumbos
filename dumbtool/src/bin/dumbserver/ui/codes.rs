@@ -19,10 +19,12 @@ fn users_list(terminal: &mut DefaultTerminal, directory: &String) -> Result<()> 
     let mut list: Vec<String> = vec![];
     for user in user_list {
         let count = DumbPayload::list_private(&user).unwrap_or(vec![]).len();
-        list.push(format!("{user} ({count})"));
+        if count > 0 {
+            list.push(format!("{user} ({count})"));
+        }
     }
     let mut state = ListState::default();
-    menu::simple(terminal, "q", &list, state)?;
+    menu::simple(terminal, "Personal codes", &list, state)?;
     Ok(())
 }
 
@@ -52,7 +54,13 @@ fn codes_list(
                         false => Color::Green,
                     };
                     let payload_type = match payload.command() {
-                        Ok(t) => t,
+                        Ok(t) => {
+                            if t == "" {
+                                "(Empty)".into()
+                            } else {
+                                t
+                            }
+                        }
                         Err(e) => {
                             color = Color::Red;
                             format!("Can't read command:{e}")
