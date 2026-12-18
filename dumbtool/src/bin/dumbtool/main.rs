@@ -225,6 +225,11 @@ async fn main() -> Result<()> {
             }
         }
         ResponseData::Bytes(data) => std::io::stdout().write_all(&data)?,
+        ResponseData::Events(events) => {
+            for event in events {
+                println!("{event}");
+            }
+        }
     }
     Ok(())
 }

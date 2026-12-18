@@ -66,12 +66,16 @@ fn user_details_dialog_uploaded_files(
 
     loop {
         let mut fields: Vec<String> = vec![];
+        let mut total_size: u64 = 0;
         for file in filelist {
             let basename = std::path::Path::new(&file).file_name().unwrap_or(file);
             let basename = basename.to_string_lossy().into_owned();
 
             let filesize = match util::file_size(file) {
-                Ok(v) => humansize::format_size(v, humansize::BINARY),
+                Ok(v) => {
+                    total_size += v;
+                    humansize::format_size(v, humansize::BINARY)
+                }
                 Err(e) => format!("{e}"),
             };
 
@@ -93,6 +97,8 @@ fn user_details_dialog_uploaded_files(
 
             fields.push(format!("{basename} ({filesize}) ({filetype})"));
         }
+        let total_size = humansize::format_size(total_size, humansize::BINARY);
+
         // Exclusive upper bound: this remains correct when there are no files.
         let file_count = fields.len();
         let index_back = fields.len();
@@ -100,7 +106,7 @@ fn user_details_dialog_uploaded_files(
 
         let key = menu::simple_navigate(
             terminal,
-            format!("{user}'s files").as_str(),
+            format!("{user}'s files ({total_size})").as_str(),
             &fields,
             &mut liststate,
             Some("z tries decompress, ↑↓/jk moves, Enter/Space selects, q/Esc returns"),

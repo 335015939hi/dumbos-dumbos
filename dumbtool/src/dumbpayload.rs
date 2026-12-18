@@ -192,7 +192,7 @@ impl DumbPayload {
         Ok((is_relative, is_default, expire))
     }
     pub fn set_expire_default(&mut self) -> Result<()> {
-        self.set_expire_raw(&"_".into())
+        self.set_expire_raw(&"_".into()) // any invalid string will do
     }
     pub fn set_expire_relative(&mut self, offset: i64) -> Result<()> {
         self.set_expire_raw(&format!(":{offset}"))

@@ -172,17 +172,17 @@ fn events(clear: bool) -> Result<ResponseData> {
         return Ok(ResponseData::Ok);
     }
 
-    let mut lines = Vec::with_capacity(table.len() as usize);
+    let mut event_list = Vec::with_capacity(table.len() as usize);
     for index in 0..table.len() {
         match table
             .get(index)
             .with_context(|| format!("failed to read event {index}"))?
         {
-            Some(event) => lines.push(event.to_string()),
+            Some(event) => event_list.push(event),
             None => bail!("event at index {index} is missing"),
         }
     }
-    Ok(ResponseData::Lines(lines))
+    Ok(ResponseData::Events(event_list))
 }
 
 fn dispatch_inner(directory: &str, command: Command) -> Result<ResponseData> {

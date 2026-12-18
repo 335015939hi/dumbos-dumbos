@@ -1,3 +1,4 @@
+use crate::events::Event;
 use anyhow::{Context, Result, ensure};
 use serde::{Deserialize, Serialize, de::DeserializeOwned};
 use std::path::{Path, PathBuf};
@@ -5,7 +6,7 @@ use std::sync::atomic::{AtomicU64, Ordering};
 use tokio::io::{AsyncReadExt, AsyncWriteExt};
 use tokio::net::UnixStream;
 
-pub const IPC_VERSION: u16 = 1;
+pub const IPC_VERSION: u16 = 2;
 const MAX_FRAME_SIZE: usize = 256 * 1024 * 1024;
 static NEXT_REQUEST_ID: AtomicU64 = AtomicU64::new(1);
 
@@ -47,6 +48,7 @@ pub enum ResponseData {
     Ok,
     Lines(Vec<String>),
     Bytes(Vec<u8>),
+    Events(Vec<Event>),
 }
 
 #[derive(Debug, Serialize, Deserialize)]
