@@ -485,9 +485,15 @@ static int tunnel_event_loop(CURL *curl) {
 
       if (events & (POLLIN | POLLHUP)) {
         if (ws_pending_bytes >
-                MAX_PENDING_WEBSOCKET - (TCP_BUFFER_SIZE + 5) &&
-            (events & POLLHUP) == 0)
+            MAX_PENDING_WEBSOCKET - (TCP_BUFFER_SIZE + 5)) {
+          if (events & POLLHUP) {
+            // The peer has already closed. Do not spin on a permanent HUP
+            // while waiting for the WebSocket queue to drain.
+            queue_ws_frame(DUMB_WS_FRAME_CLOSE, streams[index].id, NULL, 0);
+            remove_stream(streams, &stream_count, (size_t)index);
+          }
           continue;
+        }
         if (read_tcp_data(&streams[index]) < 0) {
           queue_ws_frame(DUMB_WS_FRAME_CLOSE, streams[index].id, NULL, 0);
           remove_stream(streams, &stream_count, (size_t)index);
