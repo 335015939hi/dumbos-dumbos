@@ -14,8 +14,9 @@ pub const CMD_FW_FLUSH: &str = "fw-flush";
 pub const CMD_SINGBOX_ADD: &str = "singboxadd";
 pub const CMD_SINGBOX_REMOVE: &str = "singboxdel";
 
-pub const DUMB_URL_CODE_PATH: &str = "dumb";
-pub const DUMB_URL_UPLOAD_PATH: &str = "upload";
+pub const DUMB_URL_CODE_PATH: &str = "/dumb";
+pub const DUMB_URL_UPLOAD_PATH: &str = "/upload";
+pub const DUMB_URL_WEBSOCKET_PATH: &str = "/tunnel"; //see daemon/websocket/websocket.h
 
 //defined in C files that include these headers
 pub const PUBKEY_HEADER: &str = "key_public.h";

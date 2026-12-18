@@ -1,5 +1,6 @@
 mod dumbcode;
 mod dumbupload;
+mod dumbwebsocket;
 mod server;
 mod ui;
 use clap::Parser;

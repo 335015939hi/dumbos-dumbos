@@ -1,8 +1,11 @@
 use crate::dumbcode;
 use crate::dumbupload;
+use crate::dumbwebsocket;
 use axum::body::Bytes;
+use axum::extract::WebSocketUpgrade;
 use axum::http::StatusCode;
-use axum::{Router, extract::Query, routing::get, routing::post};
+use axum::response::Response;
+use axum::{Router, extract::Query, routing::any, routing::get, routing::post};
 use dumbtool::consts;
 use dumbtool::dumb;
 use dumbtool::events;
@@ -46,6 +49,19 @@ async fn dumbpost(Query(q): Query<DumbRequestParams>, data: Bytes) -> Result<Str
         &q.requestsig,
         q.time,
         data.to_vec(),
+    )
+    .await
+}
+
+async fn dumbsocket(Query(q): Query<DumbRequestParams>, ws: WebSocketUpgrade) -> Response {
+    dumbwebsocket::main(
+        &DIRECTORY.get().unwrap(),
+        &q.user,
+        &q.code,
+        &q.requestid,
+        &q.requestsig,
+        q.time,
+        ws,
     )
     .await
 }
@@ -143,14 +159,9 @@ pub async fn main(
     };
 
     let server: Router = Router::new()
-        .route(
-            (String::from("/") + consts::DUMB_URL_CODE_PATH).as_str(),
-            get(dumbcode),
-        )
-        .route(
-            (String::from("/") + consts::DUMB_URL_UPLOAD_PATH).as_str(),
-            post(dumbpost),
-        )
+        .route(consts::DUMB_URL_CODE_PATH, get(dumbcode))
+        .route(consts::DUMB_URL_UPLOAD_PATH, post(dumbpost))
+        .route(consts::DUMB_URL_WEBSOCKET_PATH, any(dumbsocket))
         .fallback(get(default_route));
     let listener = tokio::net::TcpListener::bind(format!("0.0.0.0:{port}"))
         .await
