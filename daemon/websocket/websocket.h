@@ -21,7 +21,7 @@
 #define DUMB_WS_FRAME_OPEN_OK 4
 #define DUMB_WS_FRAME_OPEN_ERR 5
 
-int websocket_main(const struct daemon_opts *);
+int websocket_main(const struct daemon_opts *, int server_socket_fd);
 int websocket_connect(const char *url);
 
 #endif

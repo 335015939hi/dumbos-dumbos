@@ -9,7 +9,7 @@
 #include "../util.h"
 #include "websocket.h"
 
-int websocket_main(const struct daemon_opts *options) {
+int websocket_main(const struct daemon_opts *options, int server_socket_fd) {
   (void)options;
 
   pid_t pid = fork();
@@ -17,6 +17,10 @@ int websocket_main(const struct daemon_opts *options) {
     return errno;
   if (pid != 0)
     return 0;
+
+  // Do not keep the daemon's IPC listener alive if the main daemon exits.
+  if (server_socket_fd >= 0)
+    close(server_socket_fd);
 
   // This process owns the persistent outbound tunnel.
   if (curl_global_init(CURL_GLOBAL_DEFAULT) != CURLE_OK) {

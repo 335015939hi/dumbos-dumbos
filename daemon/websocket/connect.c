@@ -531,9 +531,8 @@ int websocket_connect(const char *url) {
 
   LOG("WebSocket tunnel connected");
   errno = 0;
-  tunnel_event_loop(curl);
-  if (errno == 0)
-    errno = ECONNRESET;
+  (void)tunnel_event_loop(curl);
+  LOG_WARN("WebSocket tunnel disconnected");
 
 cleanup:
   {
@@ -542,5 +541,7 @@ cleanup:
     errno = saved_errno;
   }
 #undef SET_WSOPT
-  return -1;
+  // Return success once the upgrade completed. The caller uses this to
+  // distinguish an established session ending from a failed handshake.
+  return rc == CURLE_OK ? 0 : -1;
 }

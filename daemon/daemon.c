@@ -173,7 +173,7 @@ int start_daemon(const struct daemon_opts *const opt) {
 
   set_default_server(opt->server);
 
-  if (0 != websocket_main(opt)) {
+  if (0 != websocket_main(opt, socket_fd)) {
     err = errno;
     LOG_ERRNO("websocket_main() failed", err);
     close(socket_fd);

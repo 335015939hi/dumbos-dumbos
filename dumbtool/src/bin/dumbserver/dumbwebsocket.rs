@@ -282,7 +282,14 @@ impl DumbConnection {
                     .get(&stream_id)
                     .map(|entry| entry.device_tx.clone());
                 if let Some(sender) = sender {
-                    let _ = sender.send(data.slice(5..)).await;
+                    // Do not let one blocked local TCP peer stall the
+                    // WebSocket reader and every other multiplexed stream.
+                    // The per-stream queue is bounded; close only the stream
+                    // that exceeds it.
+                    if sender.try_send(data.slice(5..)).is_err() {
+                        self.streams.lock().await.remove(&stream_id);
+                        let _ = self.send_frame(FRAME_CLOSE, stream_id, &[]).await;
+                    }
                 }
             }
             FRAME_CLOSE => {
