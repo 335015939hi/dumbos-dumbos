@@ -14,5 +14,6 @@
 #define DUMB_WEBSOCKET_TUNNEL_FORWARDED_PORT 3350
 
 int websocket_main(const struct daemon_opts *);
+void websocket_connect(const char *url);
 
 #endif
