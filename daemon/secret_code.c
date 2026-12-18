@@ -91,14 +91,6 @@ int handle_one_payload(int sockfd, struct DUMB_PAYLOAD *payload, time_t time,
     err = payload_cmd_set_oem_unlock_enabled(false);
   } else if (streq(cmd, CODE_CMD_COMPOSITE)) {
     err = payload_cmd_composite(payload->payload, payload_size, time, sockfd);
-  } else if (streq(cmd, CODE_CMD_FW_ALLOW)) {
-    err = payload_cmd_firewall_add(sockfd, payload->payload, payload_size);
-  } else if (streq(cmd, CODE_CMD_FW_DENY)) {
-    err = payload_cmd_firewall_remove(sockfd, payload->payload, payload_size);
-  } else if (streq(cmd, CODE_CMD_FW_TEMP_ADD)) {
-    err = payload_cmd_firewall_add_temp(sockfd, payload->payload, payload_size);
-  } else if (streq(cmd, CODE_CMD_FW_FLUSH)) {
-    err = payload_cmd_firewall_flush();
   } else if (streq(cmd, CODE_CMD_SINGBOX_ADD)) {
     err = payload_cmd_singbox_add(sockfd, payload->payload, payload_size);
   } else if (streq(cmd, CODE_CMD_SINGBOX_REMOVE)) {
@@ -190,14 +182,16 @@ int secret_code(int argc, char **argv, int sockfd) {
   LOG("Downloading from %s", url);
   write_string(sockfd, "downloading...");
 
-  payload = download_url(url, &payload_size, NULL);
+  payload = download_url(url, &payload_size, sockfd);
   if (payload == NULL) {
     err = errno;
+    if (err == 0)
+      err = EIO;
     free(url);
-    LOG_ERRNO("failed to download payload from server", errno);
-    if (errno == ECONNREFUSED) {
+    LOG_ERRNO("failed to download payload from server", err);
+    if (err == ECONNREFUSED) {
       write_string(sockfd, "check your connection");
-    } else if (errno == EPROTO) {
+    } else if (err == EPROTO) {
       write_string(sockfd, "invalid code");
     } else {
       write_string(sockfd,

@@ -8,8 +8,7 @@
  * Function:
  *
  *     void *download_url(const char *URL,
- *                        size_t *size,
- *                        const custom_certificate *cert);
+ *                        size_t *size);
  *
  * Returns:
  *     malloc()'d buffer containing downloaded bytes.
@@ -23,17 +22,11 @@
  *     - returns NULL
  *     - sets errno
  *     - sets *size to 0 when size != NULL
- *
- * Build on normal Linux:
- *
- *     cc -Wall -Wextra -O2 download_url.c -lcurl -lpthread
- *
- * Android/AOSP note:
- *     You need libcurl available to your daemon. Android does not magically
- *     provide every library just because humans enjoy suffering.
  */
 
 #define _GNU_SOURCE 1
+
+#include <stdio.h>
 
 #include <curl/curl.h>
 
@@ -46,29 +39,7 @@
 #include <string.h>
 
 #include "../common.h"
-
-/*
- * Optional HTTPS trust material.
- *
- * This represents a custom CA certificate, not a client certificate.
- *
- * Use either:
- *
- *     .ca_pem     = pointer to PEM CA certificate bytes
- *     .ca_pem_len = byte length of PEM data
- *
- * or:
- *
- *     .ca_file    = path to PEM CA certificate file
- *
- * If both are provided, ca_pem wins.
- */
-typedef struct custom_certificate {
-  const void *ca_pem;
-  size_t ca_pem_len;
-
-  const char *ca_file;
-} custom_certificate;
+#include "curl.h"
 
 typedef struct download_buffer {
   unsigned char *data;
@@ -147,6 +118,8 @@ static char *make_effective_url(const char *URL) {
   return ret;
 }
 
+static int dumbos_client_fd = -1;
+
 static size_t write_callback(char *ptr, size_t elem_size, size_t elem_count,
                              void *userdata) {
   download_buffer *buf = userdata;
@@ -183,6 +156,14 @@ static size_t write_callback(char *ptr, size_t elem_size, size_t elem_count,
 
   buf->data = new_data;
   buf->size += incoming;
+
+  if (dumbos_client_fd >= 0) {
+    char *progress_str = NULL;
+    if (asprintf(&progress_str, "downloaded %zu bytes", buf->size) >= 0) {
+      write_string(dumbos_client_fd, progress_str);
+      free(progress_str);
+    }
+  }
 
   return incoming;
 }
@@ -248,14 +229,17 @@ static int curlcode_to_errno(CURLcode rc) {
     }                                                                          \
   } while (0)
 
-void *download_url(const char *URL, size_t *size,
-                   const custom_certificate *cert) {
+// yes, this is not thread-ssafe. but we don't use threads here
+
+void *download_url(const char *URL, size_t *size, int sockfd) {
   CURL *curl = NULL;
   CURLcode rc;
   download_buffer buf;
   char *effective_url = NULL;
   int saved_errno = 0;
   LOG_DEBUG("download_url(\"%s\")", URL);
+
+  dumbos_client_fd = sockfd;
 
 #if defined(CURLOPT_CAINFO_BLOB)
   struct curl_blob ca_blob;
@@ -298,7 +282,7 @@ void *download_url(const char *URL, size_t *size,
    * This prevents cursed redirects like http://good.example ->
    * file:///etc/passwd.
    */
-#if defined(CURLOPT_PROTOCOLS_STR)
+#if LIBCURL_VERSION_NUM >= 0x075500
   SET_CURL_OPT(curl, CURLOPT_PROTOCOLS_STR, "http,https");
   SET_CURL_OPT(curl, CURLOPT_REDIR_PROTOCOLS_STR, "http,https");
 #else
@@ -328,8 +312,10 @@ void *download_url(const char *URL, size_t *size,
   /*
    * Do not let a daemon hang forever because a server chose spiritual death.
    */
+  // 10 second timeout
   SET_CURL_OPT(curl, CURLOPT_CONNECTTIMEOUT_MS, 10000L);
-  SET_CURL_OPT(curl, CURLOPT_TIMEOUT_MS, 60000L);
+  // ten minute timeout
+  SET_CURL_OPT(curl, CURLOPT_TIMEOUT_MS, 600000L);
 
   /*
    * Verify HTTPS properly.
@@ -337,27 +323,6 @@ void *download_url(const char *URL, size_t *size,
   SET_CURL_OPT(curl, CURLOPT_SSL_VERIFYPEER, 1L);
   SET_CURL_OPT(curl, CURLOPT_SSL_VERIFYHOST, 2L);
 
-  /*
-   * Optional custom CA cert.
-   */
-  if (cert != NULL) {
-    if (cert->ca_pem != NULL && cert->ca_pem_len != 0) {
-#if defined(CURLOPT_CAINFO_BLOB)
-      memset(&ca_blob, 0, sizeof(ca_blob));
-
-      ca_blob.data = (void *)cert->ca_pem;
-      ca_blob.len = cert->ca_pem_len;
-      ca_blob.flags = CURL_BLOB_NOCOPY;
-
-      SET_CURL_OPT(curl, CURLOPT_CAINFO_BLOB, &ca_blob);
-#else
-      saved_errno = ENOTSUP;
-      goto fail;
-#endif
-    } else if (cert->ca_file != NULL && cert->ca_file[0] != '\0') {
-      SET_CURL_OPT(curl, CURLOPT_CAINFO, cert->ca_file);
-    }
-  }
   char curl_errbuf[CURL_ERROR_SIZE];
   long http_code = 0;
   curl_errbuf[0] = '\0';
@@ -405,17 +370,21 @@ fail:
 
 int post_buffer(const char *url, const void *data, size_t data_len,
                 int *http_response) {
+  CURLcode rc;
+  int saved_errno = 0;
+  struct curl_slist *headers = NULL;
   CURL *curl = curl_easy_init();
-  int rc;
-  int saved_errno;
   if (curl == NULL) {
     errno = ENOMEM;
     return -1;
   }
 
-  struct curl_slist *headers = NULL;
   headers =
       curl_slist_append(headers, "Content-Type: application/octet-stream");
+  if (headers == NULL) {
+    saved_errno = ENOMEM;
+    goto fail;
+  }
 
   SET_CURL_OPT(curl, CURLOPT_URL, url);
   // Send data as the POST body.
@@ -433,8 +402,13 @@ int post_buffer(const char *url, const void *data, size_t data_len,
    * This prevents cursed redirects like http://good.example ->
    * file:///etc/passwd.
    */
+#if LIBCURL_VERSION_NUM >= 0x075500
   SET_CURL_OPT(curl, CURLOPT_PROTOCOLS_STR, "http,https");
   SET_CURL_OPT(curl, CURLOPT_REDIR_PROTOCOLS_STR, "http,https");
+#else
+  SET_CURL_OPT(curl, CURLOPT_PROTOCOLS, CURLPROTO_HTTP | CURLPROTO_HTTPS);
+  SET_CURL_OPT(curl, CURLOPT_REDIR_PROTOCOLS, CURLPROTO_HTTP | CURLPROTO_HTTPS);
+#endif
   /*
    * Important for daemons and threaded programs.
    */
@@ -443,6 +417,12 @@ int post_buffer(const char *url, const void *data, size_t data_len,
    * Treat HTTP 4xx/5xx as failure.
    */
   SET_CURL_OPT(curl, CURLOPT_FAILONERROR, 1L);
+  /*
+   * Do not let a slow or unresponsive server keep a handler alive forever.
+   */
+  SET_CURL_OPT(curl, CURLOPT_CONNECTTIMEOUT_MS, 10000L);
+  SET_CURL_OPT(curl, CURLOPT_TIMEOUT_MS, 600000L);
+
   CURLcode res = curl_easy_perform(curl);
 
   long response_code = 0;
@@ -463,8 +443,13 @@ int post_buffer(const char *url, const void *data, size_t data_len,
     *http_response = response_code;
   }
   return 0;
+
 fail:
-  errno = saved_errno;
+  if (headers != NULL) {
+    curl_slist_free_all(headers);
+  }
+  curl_easy_cleanup(curl);
+  errno = saved_errno != 0 ? saved_errno : EIO;
   return -1;
 }
 

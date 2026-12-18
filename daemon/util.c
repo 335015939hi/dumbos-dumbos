@@ -172,7 +172,6 @@ char *find_removable_blockdev(void) {
 // error checking (and also signal checking), maybe use something other than
 // system()
 int set_oem_lock(bool status) {
-  const char *cmd;
   int err;
   if (status) {
     // OEM lock
@@ -192,7 +191,6 @@ int set_oem_lock(bool status) {
   }
 }
 int set_wifi_enabled(bool status) {
-  const char *cmd;
   int err;
   if (status) {
     err = execv_wrapper("/system/bin/start",
@@ -208,7 +206,6 @@ int set_wifi_enabled(bool status) {
   }
 }
 int set_adb_enabled(bool status) {
-  const char *cmd;
   int err;
   if (status) {
     err = execv_wrapper("/system/bin/settings",
@@ -329,4 +326,42 @@ char *alloc_construct_request_URL(const char *baseURL, const char *user,
     return NULL;
   }
   return url;
+}
+
+/*
+ * Returns:
+ *   true  if path is strictly below parent
+ *   false  if it is not, or if either path cannot be resolved (errno is set)
+ */
+bool path_is_below(const char *path, const char *parent) {
+  errno = 0;
+  char *resolved_path = realpath(path, NULL);
+  if (resolved_path == NULL)
+    return false;
+
+  char *resolved_parent = realpath(parent, NULL);
+  if (resolved_parent == NULL) {
+    int saved_errno = errno;
+    free(resolved_path);
+    errno = saved_errno;
+    return false;
+  }
+
+  size_t path_len = strlen(resolved_path);
+  size_t parent_len = strlen(resolved_parent);
+  bool result = false;
+
+  if (parent_len == 1 && resolved_parent[0] == '/') {
+    /* Every absolute path except / itself is below /. */
+    result = path_len > 1;
+  } else if (path_len > parent_len &&
+             memcmp(resolved_path, resolved_parent, parent_len) == 0 &&
+             resolved_path[parent_len] == '/') {
+    result = true;
+  }
+
+  free(resolved_path);
+  free(resolved_parent);
+
+  return result;
 }

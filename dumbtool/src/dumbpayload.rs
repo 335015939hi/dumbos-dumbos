@@ -1,8 +1,14 @@
 use crate::consts;
 use crate::dumb;
 use crate::dumb::DumbPayload;
+use crate::dumbutil;
+use crate::events::Event;
+use crate::users::DumbUser;
 use crate::util;
 use anyhow::Result;
+use std::ffi::CString;
+use std::fs;
+use std::path::Path;
 
 impl DumbPayload {
     pub fn new() -> Result<Self> {
@@ -16,6 +22,139 @@ impl DumbPayload {
     }
     pub fn clone(&self) -> Result<Self> {
         dumb::payload_clone(self)
+    }
+
+    pub fn get_private(
+        directory: &String,
+        code: &String,
+        user: &DumbUser,
+        log_rejects: bool,
+    ) -> Result<Option<Self>> {
+        let path = match dumbutil::create_code_filename(directory, user.name(), code) {
+            Ok(path) => path,
+            Err(msg) => {
+                if log_rejects {
+                    let msg = format!("{msg}");
+                    Event::reject_code(user.name(), code, true, &msg).dispatch();
+                }
+                return Ok(None);
+            }
+        };
+        match Path::new(&path).try_exists() {
+            Ok(v) => match v {
+                true => match DumbPayload::from_file(&path) {
+                    Ok(mut v) => {
+                        v.is_personal = true;
+                        return Ok(Some(v));
+                    }
+                    Err(e) => {
+                        Event::error(&format!("getting '{path}' for {user}"), &format!("{e}"))
+                            .dispatch();
+                        return Err(e);
+                    }
+                },
+                false => {
+                    if log_rejects {
+                        Event::reject_code(user.name(), code, false, &"no code found".into())
+                            .dispatch();
+                    }
+                    return Ok(None);
+                }
+            },
+            Err(e) => {
+                Event::error(&format!("getting '{path}' for {user}"), &format!("{e}")).dispatch();
+                return Err(e.into());
+            }
+        };
+    }
+    pub fn get_global(
+        directory: &String,
+        code: &String,
+        user: Option<&DumbUser>,
+        log_rejects: bool,
+    ) -> Result<Option<Self>> {
+        let user = match user {
+            Some(u) => u.name(),
+            None => &"<System>".into(),
+        };
+        let path = match dumbutil::create_code_filename(directory, &"".into(), code) {
+            Ok(path) => path,
+            Err(msg) => {
+                if log_rejects {
+                    let msg = format!("{msg}");
+                    Event::reject_code(user, code, false, &msg).dispatch();
+                }
+                return Ok(None);
+            }
+        };
+        match Path::new(&path).try_exists() {
+            Ok(v) => match v {
+                true => match DumbPayload::from_file(&path) {
+                    Ok(v) => {
+                        return Ok(Some(v));
+                    }
+                    Err(e) => {
+                        Event::error(&format!("getting '{path}' for {user}"), &format!("{e}"))
+                            .dispatch();
+                        return Err(e);
+                    }
+                },
+                false => {
+                    if log_rejects {
+                        Event::reject_code(user, code, false, &"no code found".into()).dispatch();
+                    }
+                    return Ok(None);
+                }
+            },
+            Err(e) => {
+                Event::error(&format!("getting '{path}' for {user}"), &format!("{e}")).dispatch();
+                return Err(e.into());
+            }
+        };
+    }
+    pub fn get(
+        directory: &String,
+        code: &String,
+        user: Option<&DumbUser>,
+        log_rejects: bool,
+    ) -> Result<Option<Self>> {
+        match user {
+            Some(user) => {
+                let payload = DumbPayload::get_private(directory, code, user, false)?;
+                match payload {
+                    Some(v) => {
+                        return Ok(Some(v));
+                    }
+                    None => {}
+                }
+            }
+            None => {}
+        }
+        DumbPayload::get_global(directory, code, user, log_rejects)
+    }
+    pub fn list_global(directory: &String) -> Result<Vec<String>> {
+        let mut list: Vec<String> = vec![];
+        for file in fs::read_dir(directory)? {
+            let file = file?;
+            let basename = file.file_name().to_string_lossy().into_owned();
+            if basename.starts_with(consts::CODE_FILE_PREFIX) {
+                let basename = basename.strip_prefix(consts::CODE_FILE_PREFIX).unwrap();
+                list.push(basename.into());
+            }
+        }
+        Ok(list)
+    }
+    pub fn list_private(user: &DumbUser) -> Result<Vec<String>> {
+        let mut list: Vec<String> = vec![];
+        for file in fs::read_dir(user.path())? {
+            let file = file?;
+            let basename = file.file_name().to_string_lossy().into_owned();
+            if basename.starts_with(consts::CODE_FILE_PREFIX) {
+                let basename = basename.strip_prefix(consts::CODE_FILE_PREFIX).unwrap();
+                list.push(basename.into());
+            }
+        }
+        Ok(list)
     }
 
     pub fn write_to_file(&self, path: &String) -> Result<()> {
@@ -113,21 +252,16 @@ impl DumbPayload {
         self.set_data(&apk_data)?;
         Ok(())
     }
-    pub fn command_firewall_allow(&mut self, apps: &Vec<String>) -> Result<()> {
-        self.set_command(&consts::CMD_FW_ALLOW.into())?;
-        self.set_data_stringlist(apps)
-    }
-    pub fn command_firewall_deny(&mut self, apps: &Vec<String>) -> Result<()> {
-        self.set_command(&consts::CMD_FW_DENY.into())?;
-        self.set_data_stringlist(apps)
-    }
-    pub fn command_singbox_allow(&mut self, domains: &Vec<String>) -> Result<()> {
+    pub fn command_singbox_add(&mut self, name: &String, data_file: &String) -> Result<()> {
         self.set_command(&consts::CMD_SINGBOX_ADD.into())?;
-        self.set_data_stringlist(domains)
+        let mut data = CString::new(name.clone()).unwrap().into_bytes_with_nul();
+        let mut config_data = util::read_file(&data_file)?;
+        data.append(&mut config_data);
+        self.set_data(&data)
     }
-    pub fn command_singbox_deny(&mut self, domains: &Vec<String>) -> Result<()> {
+    pub fn command_singbox_del(&mut self, name: &String) -> Result<()> {
         self.set_command(&consts::CMD_SINGBOX_REMOVE.into())?;
-        self.set_data_stringlist(domains)
+        self.set_data(&CString::new(name.clone()).unwrap().into_bytes_with_nul())
     }
     pub fn command_ok(&mut self) -> Result<()> {
         self.set_command_no_data(consts::CMD_OK)
@@ -137,8 +271,5 @@ impl DumbPayload {
     }
     pub fn command_file_import(&mut self) -> Result<()> {
         self.set_command_no_data(consts::CMD_FILE_IMPORT)
-    }
-    pub fn command_firewall_flush(&mut self) -> Result<()> {
-        self.set_command_no_data(consts::CMD_FW_FLUSH)
     }
 }

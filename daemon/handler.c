@@ -64,7 +64,6 @@ int handler(const int client_fd) {
 
   int argc;
   char **argv;
-  char *ret_msg = NULL;
   int ret = EINVAL;
   bool haserror = false;
 
@@ -85,11 +84,15 @@ int handler(const int client_fd) {
   if (argc > MAX_ARGS || argc < 0) {
     LOG_ERR("too many arguments, max %d got %d", MAX_ARGS, argc);
     write_string(client_fd, "too many arguments");
+    // terminate the message stream before sending the return code
+    write_string(client_fd, "");
     write_ushort(client_fd, E2BIG);
     return E2BIG;
   }
 
-  argv = calloc(argc, sizeof(char *));
+  // allocate one extra slot for the NULL terminator expected by execv() and
+  // friends (e.g. the debug-only "shell" command)
+  argv = calloc(argc + 1, sizeof(char *));
   if (argv == NULL) {
     err = errno;
     LOG_ERRNO("alloc argv fail", err);

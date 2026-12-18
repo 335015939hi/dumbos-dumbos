@@ -1,3 +1,4 @@
+mod codes;
 mod dialog;
 mod events;
 pub mod main;

@@ -34,52 +34,20 @@ pub fn file_export(filelist: &Vec<String>) -> Result<()> {
 pub fn file_import(filelist: &Vec<String>) -> Result<()> {
     Ok(set_command(&filelist, consts::CMD_FILE_IMPORT)?)
 }
-pub fn firewall_flush(filelist: &Vec<String>) -> Result<()> {
-    Ok(set_command(&filelist, consts::CMD_FW_FLUSH)?)
-}
 
-pub fn firewall_allow(filelist: &Vec<String>, apps: &Vec<String>) -> Result<()> {
-    if apps.len() == 0 {
-        bail!("no apps specified");
-    }
+pub fn singbox_add(filelist: &Vec<String>, name: &String, data_file: &String) -> Result<()> {
     for file in filelist {
         let mut payload = DumbPayload::from_file(file)?;
-        payload.command_firewall_allow(apps)?;
+        payload.command_singbox_add(&name, &data_file)?;
         payload.write_to_file(&file)?;
     }
     Ok(())
 }
 
-pub fn firewall_deny(filelist: &Vec<String>, apps: &Vec<String>) -> Result<()> {
-    if apps.len() == 0 {
-        bail!("no apps specified");
-    }
+pub fn singbox_deny(filelist: &Vec<String>, name: &String) -> Result<()> {
     for file in filelist {
         let mut payload = DumbPayload::from_file(file)?;
-        payload.command_firewall_deny(apps)?;
-        payload.write_to_file(&file)?;
-    }
-    Ok(())
-}
-pub fn singbox_allow(filelist: &Vec<String>, domains: &Vec<String>) -> Result<()> {
-    if domains.len() == 0 {
-        bail!("no domains specified");
-    }
-    for file in filelist {
-        let mut payload = DumbPayload::from_file(file)?;
-        payload.command_singbox_allow(domains)?;
-        payload.write_to_file(&file)?;
-    }
-    Ok(())
-}
-
-pub fn singbox_deny(filelist: &Vec<String>, domains: &Vec<String>) -> Result<()> {
-    if domains.len() == 0 {
-        bail!("no domains specified");
-    }
-    for file in filelist {
-        let mut payload = DumbPayload::from_file(file)?;
-        payload.command_singbox_deny(domains)?;
+        payload.command_singbox_del(&name)?;
         payload.write_to_file(&file)?;
     }
     Ok(())

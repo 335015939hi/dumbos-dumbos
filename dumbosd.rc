@@ -41,6 +41,6 @@ on property:sys.boot_completed=1
 # mkdir: emulator compatibility
 on property:dumbos.newuser=1
   chmod 0600 /dev/dumbos-userdata-new
-  mkdir /mnt/vendor/persist 0700 root root
+  mkdir /mnt/vendor/persist 0755 root root
   copy /dev/dumbos-userdata-new /mnt/vendor/persist/dumbos_user
   copy /dev/dumbos-userdata-new /dev/dumbos-userdata

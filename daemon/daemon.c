@@ -97,7 +97,6 @@ int start_daemon(const struct daemon_opts *const opt) {
 
   int socket_fd;
   int err;
-  int len;
   struct sockaddr_un *sock_addr = malloc(sizeof(struct sockaddr_un));
   if (sock_addr == NULL) {
     LOG_ERRNO("failed to malloc", errno);
@@ -117,6 +116,7 @@ int start_daemon(const struct daemon_opts *const opt) {
 
   if (strlen(opt->path) >= MAX_SOCK_PATH) {
     LOG_ERR("socket path too long, aborting");
+    close(socket_fd);
     free(sock_addr);
     return ENAMETOOLONG;
   }

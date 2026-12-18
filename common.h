@@ -30,7 +30,7 @@
 // debug mode for emulator
 #ifndef DEBUG_MODE
 #if defined(__x86_64__) || defined(_M_X64)
-// #define DEBUG_MODE
+#define DEBUG_MODE
 #endif
 #else
 #if !defined(__x86_64__) || !defined(_M_X64)
@@ -160,6 +160,6 @@ void *malloc_hex_to_buf(const char *hex);
 #define DUMB_URL_UPLOAD_PATH "upload"
 
 // see firewall/sing-box-wrapper.sh
-#define SING_BOX_WHITELIST "/data/local/tmp/dumb/singbox/whitelist"
+#define SING_BOX_CONFIGDIR "/data/local/tmp/dumb/singbox/config"
 
 #endif
