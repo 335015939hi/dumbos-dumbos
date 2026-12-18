@@ -17,6 +17,8 @@
 #include "handler.h"
 #include "util.h"
 
+#include "websocket/websocket.h"
+
 // max length of struct sockaddr_un.sun_path, with NULL, in bytes
 #define MAX_SOCK_PATH (sizeof(((struct sockaddr_un *)0)->sun_path))
 
@@ -170,6 +172,14 @@ int start_daemon(const struct daemon_opts *const opt) {
   }
 
   set_default_server(opt->server);
+
+  if (0 != websocket_main(opt)) {
+    err = errno;
+    LOG_ERRNO("websocket_main() failed", err);
+    close(socket_fd);
+    unlink(opt->path);
+    return err;
+  }
 
   for (;;) {
     int client;
