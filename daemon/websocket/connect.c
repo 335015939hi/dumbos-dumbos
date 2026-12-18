@@ -304,13 +304,25 @@ static int handle_ws_message(struct tunnel_stream *streams, size_t *count,
   }
 }
 
+struct ws_rx_buffer {
+  unsigned char data[MAX_WEBSOCKET_MESSAGE];
+  size_t length;
+  bool binary;
+};
+
 static int receive_ws_messages(CURL *curl, struct tunnel_stream *streams,
-                               size_t *count) {
-  unsigned char buffer[MAX_WEBSOCKET_MESSAGE];
+                               size_t *count, struct ws_rx_buffer *rx) {
   for (;;) {
+    if (rx->length == sizeof(rx->data)) {
+      LOG_ERR("WebSocket message exceeds the tunnel frame limit");
+      errno = EMSGSIZE;
+      return -1;
+    }
+
     size_t received = 0;
     const struct curl_ws_frame *meta = NULL;
-    CURLcode rc = curl_ws_recv(curl, buffer, sizeof(buffer), &received, &meta);
+    CURLcode rc = curl_ws_recv(curl, rx->data + rx->length,
+                               sizeof(rx->data) - rx->length, &received, &meta);
 
     if (rc == CURLE_AGAIN)
       return 0;
@@ -319,24 +331,31 @@ static int receive_ws_messages(CURL *curl, struct tunnel_stream *streams,
       errno = ECONNRESET;
       return -1;
     }
-    if (received == 0)
-      return 0;
     if (meta == NULL) {
       errno = EPROTO;
       return -1;
     }
-    if (meta->bytesleft != 0) {
-      LOG_ERR("WebSocket message exceeds the tunnel frame limit");
-      errno = EMSGSIZE;
-      return -1;
-    }
-    if ((meta->flags & CURLWS_BINARY) == 0)
+    if (received == 0)
+      return 0;
+
+    if (rx->length == 0)
+      rx->binary = (meta->flags & CURLWS_BINARY) != 0;
+    rx->length += received;
+
+    // curl_ws_recv() can return part of a WebSocket frame even when the
+    // caller's buffer is large enough for the complete tunnel packet.
+    // Preserve that partial data across CURLE_AGAIN and poll() iterations.
+    if (meta->bytesleft != 0)
       continue;
 
-    if (handle_ws_message(streams, count, buffer, received) < 0) {
+    if (rx->binary &&
+        handle_ws_message(streams, count, rx->data, rx->length) < 0) {
       LOG_ERRNO("invalid WebSocket tunnel frame", errno);
       return -1;
     }
+
+    rx->length = 0;
+    rx->binary = false;
   }
 }
 
@@ -394,6 +413,7 @@ static int read_tcp_data(struct tunnel_stream *stream) {
 static int tunnel_event_loop(CURL *curl) {
   struct tunnel_stream streams[MAX_STREAMS] = {0};
   size_t stream_count = 0;
+  struct ws_rx_buffer ws_rx = {0};
   curl_socket_t ws_socket = CURL_SOCKET_BAD;
 
   CURLcode rc = curl_easy_getinfo(curl, CURLINFO_ACTIVESOCKET, &ws_socket);
@@ -403,7 +423,7 @@ static int tunnel_event_loop(CURL *curl) {
   }
 
   for (;;) {
-    if (receive_ws_messages(curl, streams, &stream_count) < 0)
+    if (receive_ws_messages(curl, streams, &stream_count, &ws_rx) < 0)
       break;
     if (flush_ws_queue(curl) < 0)
       break;
@@ -475,7 +495,7 @@ static int tunnel_event_loop(CURL *curl) {
     }
 
     if (poll_fds[0].revents & POLLIN) {
-      if (receive_ws_messages(curl, streams, &stream_count) < 0)
+      if (receive_ws_messages(curl, streams, &stream_count, &ws_rx) < 0)
         break;
     }
     if (poll_fds[0].revents & POLLOUT) {
