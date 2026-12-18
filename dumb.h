@@ -27,7 +27,8 @@ void *malloc_prepare_file(const char *const code, size_t *ret_len);
 // suffix appended to secret code
 #define CODE_EXT ""
 // allowed characters for the secret code
-#define SECRET_CODE_ALLOWED_CHARS "qwertyuiopasdfghjklzxcvbnm0123456789-_"
+#define SECRET_CODE_ALLOWED_CHARS                                              \
+  "qwertyuiopasdfghjklzxcvbnmQWERTYUIOPASDFGHJKLZXCVBNM0123456789-_"
 
 // size of the expiry date field
 #define EXPIRE_SIZE 16 // epoch time
