@@ -391,6 +391,12 @@ static int flush_tcp_queue(struct tunnel_stream *stream) {
 static int read_tcp_data(struct tunnel_stream *stream) {
   unsigned char buffer[TCP_BUFFER_SIZE];
   for (;;) {
+    // Leave room for one full packet before reading. This pauses the local
+    // TCP side under WebSocket backpressure instead of overflowing its queue.
+    if (ws_pending_bytes >
+        MAX_PENDING_WEBSOCKET - (TCP_BUFFER_SIZE + 5))
+      return 0;
+
     ssize_t received = recv(stream->fd, buffer, sizeof(buffer), 0);
     if (received > 0) {
       if (queue_ws_frame(DUMB_WS_FRAME_DATA, stream->id, buffer,
@@ -435,7 +441,8 @@ static int tunnel_event_loop(CURL *curl) {
 
     for (size_t i = 0; i < stream_count; i++) {
       poll_fds[i + 1].fd = streams[i].fd;
-      if (ws_pending_bytes < MAX_PENDING_WEBSOCKET)
+      if (ws_pending_bytes <=
+          MAX_PENDING_WEBSOCKET - (TCP_BUFFER_SIZE + 5))
         poll_fds[i + 1].events |= POLLIN;
       if (streams[i].to_tcp_head != NULL)
         poll_fds[i + 1].events |= POLLOUT;
@@ -477,7 +484,8 @@ static int tunnel_event_loop(CURL *curl) {
         continue;
 
       if (events & (POLLIN | POLLHUP)) {
-        if (ws_pending_bytes >= MAX_PENDING_WEBSOCKET &&
+        if (ws_pending_bytes >
+                MAX_PENDING_WEBSOCKET - (TCP_BUFFER_SIZE + 5) &&
             (events & POLLHUP) == 0)
           continue;
         if (read_tcp_data(&streams[index]) < 0) {
