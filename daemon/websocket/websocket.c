@@ -17,6 +17,7 @@ int websocket_main(const struct daemon_opts *) {
   }
 
   for (;;) {
+    // open the connection, foward port
     sleep(300);
   }
 }
