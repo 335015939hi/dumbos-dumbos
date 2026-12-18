@@ -130,7 +130,7 @@ impl DumbUser {
         &self.datapath
     }
 
-    pub fn getBlob(&self) -> Result<String> {
+    pub fn get_blob(&self) -> Result<String> {
         let data = std::fs::read(&self.blob_file_path)?;
         let mut s = String::with_capacity(data.len() * 2);
         for b in data {
