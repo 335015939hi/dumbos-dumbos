@@ -70,10 +70,7 @@ pub async fn bind(socket_path: &Path) -> anyhow::Result<BoundSocket> {
 }
 
 pub async fn serve(bound: BoundSocket, directory: String) -> anyhow::Result<()> {
-    let BoundSocket {
-        listener,
-        _cleanup: _cleanup,
-    } = bound;
+    let BoundSocket { listener, _cleanup } = bound;
 
     loop {
         let (mut stream, _) = listener.accept().await?;
