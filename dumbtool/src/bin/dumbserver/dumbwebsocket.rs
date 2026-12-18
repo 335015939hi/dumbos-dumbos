@@ -151,6 +151,11 @@ impl DumbConnection {
                 }
             }
         }
+
+        // Also clear the published port if accept() fails unexpectedly.
+        // When close_tcp() initiated shutdown, its state has already been
+        // removed and this is a harmless no-op.
+        let _ = self.close_tcp().await;
     }
 
     async fn forward_tcp(
