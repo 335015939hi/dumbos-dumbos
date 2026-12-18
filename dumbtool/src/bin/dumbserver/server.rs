@@ -141,9 +141,8 @@ pub async fn main(headless: bool, directory: String, port: u32, socket: PathBuf)
         .await
         .unwrap_or_else(|e| panic!("failed to bind IPC socket {}: {e:#}", socket.display()));
 
-    let ipc_socket = socket.clone();
     tokio::spawn(async move {
-        if let Err(e) = crate::ipc::serve(ipc_listener, ipc_socket, directory).await {
+        if let Err(e) = crate::ipc::serve(ipc_listener, directory).await {
             eprintln!("IPC server stopped: {e:#}");
         }
     });

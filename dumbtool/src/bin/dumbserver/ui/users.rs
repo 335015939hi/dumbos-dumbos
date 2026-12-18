@@ -8,8 +8,12 @@ use dumbtool::ipc::{Command, ResponseData};
 use dumbtool::users::DumbUser;
 use dumbtool::util;
 use ratatui::DefaultTerminal;
-use ratatui::style::{Modifier, Style};
-use ratatui::widgets::{self, List, ListItem, ListState};
+use ratatui::style::Modifier;
+use ratatui::style::Style;
+use ratatui::widgets;
+use ratatui::widgets::List;
+use ratatui::widgets::ListItem;
+use ratatui::widgets::ListState;
 use std::ffi::OsString;
 use std::fs;
 
@@ -37,7 +41,9 @@ fn new_user_dialog(terminal: &mut DefaultTerminal, directory: &String) -> Result
         };
         match crate::operations::dispatch(
             directory,
-            Command::CreateUsers { users: vec![user_arg] },
+            Command::CreateUsers {
+                users: vec![user_arg],
+            },
         )? {
             ResponseData::Ok => {}
             _ => bail!("unexpected response while creating user"),
@@ -80,8 +86,7 @@ fn user_details_dialog_uploaded_files(
                         .into()
                 }
                 Ok(v) => {
-                    (String::from_utf8_lossy(&v.stderr) + String::from_utf8_lossy(&v.stdout))
-                        .into()
+                    (String::from_utf8_lossy(&v.stderr) + String::from_utf8_lossy(&v.stdout)).into()
                 }
                 Err(e) => format!("{e}"),
             };

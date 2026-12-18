@@ -41,7 +41,11 @@ fn create_payloads(directory: &String, targets: &[CodeTarget]) -> Result<()> {
     ensure!(!targets.is_empty(), "no payload targets specified");
     for target in targets {
         let path = payload_path(directory, target)?;
-        ensure!(!Path::new(&path).exists(), "payload '{}' already exists", path);
+        ensure!(
+            !Path::new(&path).exists(),
+            "payload '{}' already exists",
+            path
+        );
         if let Some(parent) = Path::new(&path).parent() {
             fs::create_dir_all(parent)?;
         }
@@ -55,7 +59,11 @@ fn get_commands(directory: &String, targets: &[CodeTarget]) -> Result<ResponseDa
     let mut lines = Vec::with_capacity(targets.len());
     for target in targets {
         let path = payload_path(directory, target)?;
-        lines.push(format!("{}:{}", path, DumbPayload::from_file(&path)?.command()?));
+        lines.push(format!(
+            "{}:{}",
+            path,
+            DumbPayload::from_file(&path)?.command()?
+        ));
     }
     Ok(ResponseData::Lines(lines))
 }
@@ -65,7 +73,11 @@ fn get_expiry_raw(directory: &String, targets: &[CodeTarget]) -> Result<Response
     let mut lines = Vec::with_capacity(targets.len());
     for target in targets {
         let path = payload_path(directory, target)?;
-        lines.push(format!("{}:{}" , path, DumbPayload::from_file(&path)?.expire_raw()?));
+        lines.push(format!(
+            "{}:{}",
+            path,
+            DumbPayload::from_file(&path)?.expire_raw()?
+        ));
     }
     Ok(ResponseData::Lines(lines))
 }
@@ -81,7 +93,11 @@ fn get_expiry(directory: &String, targets: &[CodeTarget]) -> Result<ResponseData
             line.push_str(&format!("+{timestamp}"));
         } else {
             let time = chrono::DateTime::from_timestamp(timestamp, 0)
-                .map(|t| t.with_timezone(&chrono::Local).format("%Y-%m-%d %H:%M:%S %:z").to_string())
+                .map(|t| {
+                    t.with_timezone(&chrono::Local)
+                        .format("%Y-%m-%d %H:%M:%S %:z")
+                        .to_string()
+                })
                 .unwrap_or_else(|| "Invalid time".into());
             line.push_str(&format!("{timestamp} ({time})"));
         }
@@ -129,10 +145,14 @@ fn set_command_payload(
     for_each_payload(directory, targets, |payload| {
         match &command {
             PayloadCommand::Ok => payload.command_ok()?,
-            PayloadCommand::InstallThis { apk_data } => payload.command_install_this_apkdata(apk_data)?,
+            PayloadCommand::InstallThis { apk_data } => {
+                payload.command_install_this_apkdata(apk_data)?
+            }
             PayloadCommand::FileExport => payload.command_file_export()?,
             PayloadCommand::FileImport => payload.command_file_import()?,
-            PayloadCommand::SingBoxAdd { name, config_data } => payload.command_singbox_add_data(name, config_data)?,
+            PayloadCommand::SingBoxAdd { name, config_data } => {
+                payload.command_singbox_add_data(name, config_data)?
+            }
             PayloadCommand::SingBoxDel { name } => payload.command_singbox_del(name)?,
         }
         Ok(())
@@ -143,7 +163,9 @@ fn events(clear: bool) -> Result<ResponseData> {
     let table = events::EVENTS_TABLE
         .get()
         .ok_or_else(|| anyhow!("events table has not been initialized"))?;
-    let mut table = table.lock().map_err(|_| anyhow!("events table lock poisoned"))?;
+    let mut table = table
+        .lock()
+        .map_err(|_| anyhow!("events table lock poisoned"))?;
 
     if clear {
         table.clear().context("failed to clear events")?;
@@ -152,7 +174,10 @@ fn events(clear: bool) -> Result<ResponseData> {
 
     let mut lines = Vec::with_capacity(table.len() as usize);
     for index in 0..table.len() {
-        match table.get(index).with_context(|| format!("failed to read event {index}"))? {
+        match table
+            .get(index)
+            .with_context(|| format!("failed to read event {index}"))?
+        {
             Some(event) => lines.push(event.to_string()),
             None => bail!("event at index {index} is missing"),
         }

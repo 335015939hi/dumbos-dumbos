@@ -1,9 +1,18 @@
 mod cmd_createheaders;
 
-use anyhow::{Context, Result, bail, ensure};
-use clap::{Parser, Subcommand};
-use dumbtool::ipc::{self, CodeTarget, Command, PayloadCommand, ResponseData};
-use std::io::{Read, Write};
+use anyhow::Context;
+use anyhow::Result;
+use anyhow::bail;
+use anyhow::ensure;
+use clap::Parser;
+use clap::Subcommand;
+use dumbtool::ipc;
+use dumbtool::ipc::CodeTarget;
+use dumbtool::ipc::Command;
+use dumbtool::ipc::PayloadCommand;
+use dumbtool::ipc::ResponseData;
+use std::io::Read;
+use std::io::Write;
 use std::path::PathBuf;
 
 #[derive(Parser)]
@@ -25,11 +34,21 @@ struct Args {
 enum Commands {
     New,
     CmdGet,
-    CmdSetRaw { command: String },
-    DataGet { #[arg(short, long, default_value = "-")] output: String },
-    DataSetRaw { #[arg(short, long, default_value = "-")] input: String },
+    CmdSetRaw {
+        command: String,
+    },
+    DataGet {
+        #[arg(short, long, default_value = "-")]
+        output: String,
+    },
+    DataSetRaw {
+        #[arg(short, long, default_value = "-")]
+        input: String,
+    },
     ExpireGetRaw,
-    ExpireSetRaw { expire: String },
+    ExpireSetRaw {
+        expire: String,
+    },
     ExpireGet,
     ExpireSet {
         #[arg(long, conflicts_with_all = ["timestamp", "relative"])]
@@ -40,10 +59,19 @@ enum Commands {
         relative: Option<i32>,
     },
     /// Sign payloads using the supplied Ed25519 private key (64 hex characters).
-    Sign { #[arg(short, long)] key: String },
+    Sign {
+        #[arg(short, long)]
+        key: String,
+    },
     /// Verify payloads using the supplied Ed25519 public key (64 hex characters).
-    Verify { #[arg(short, long)] key: String },
-    CommandSet { #[command(subcommand)] command: PayloadCommands },
+    Verify {
+        #[arg(short, long)]
+        key: String,
+    },
+    CommandSet {
+        #[command(subcommand)]
+        command: PayloadCommands,
+    },
     CreateUser,
     /// Generate matching Ed25519 C key headers locally; dumbserver is not required.
     CreateKeyHeaders {
@@ -51,7 +79,10 @@ enum Commands {
         #[arg(short, long, default_value = ".")]
         directory: PathBuf,
     },
-    Events { #[arg(short, long)] clear: bool },
+    Events {
+        #[arg(long)]
+        clear: bool,
+    },
 }
 
 #[derive(Subcommand)]
@@ -132,15 +163,21 @@ async fn main() -> Result<()> {
                     }
                     return Ok(());
                 }
-                Commands::DataSetRaw { input } => {
-                    Command::SetData { targets, data: read_input(&input)? }
-                }
+                Commands::DataSetRaw { input } => Command::SetData {
+                    targets,
+                    data: read_input(&input)?,
+                },
                 Commands::ExpireGetRaw => Command::GetExpiryRaw { targets },
-                Commands::ExpireSetRaw { expire } => {
-                    Command::SetExpiryRaw { targets, expiry: expire }
-                }
+                Commands::ExpireSetRaw { expire } => Command::SetExpiryRaw {
+                    targets,
+                    expiry: expire,
+                },
                 Commands::ExpireGet => Command::GetExpiry { targets },
-                Commands::ExpireSet { raw, timestamp, relative } => {
+                Commands::ExpireSet {
+                    raw,
+                    timestamp,
+                    relative,
+                } => {
                     let value = if let Some(raw) = raw {
                         raw
                     } else if let Some(timestamp) = timestamp {
@@ -150,20 +187,26 @@ async fn main() -> Result<()> {
                     } else {
                         bail!("specify --raw, --timestamp, or --relative")
                     };
-                    Command::SetExpiryRaw { targets, expiry: value }
+                    Command::SetExpiryRaw {
+                        targets,
+                        expiry: value,
+                    }
                 }
                 Commands::Sign { key } => Command::Sign { targets, key },
                 Commands::Verify { key } => Command::Verify { targets, key },
                 Commands::CommandSet { command } => {
                     let command = match command {
                         PayloadCommands::Ok => PayloadCommand::Ok,
-                        PayloadCommands::InstallThis { apk } => {
-                            PayloadCommand::InstallThis { apk_data: read_input(&apk)? }
-                        }
+                        PayloadCommands::InstallThis { apk } => PayloadCommand::InstallThis {
+                            apk_data: read_input(&apk)?,
+                        },
                         PayloadCommands::FileExport => PayloadCommand::FileExport,
                         PayloadCommands::FileImport => PayloadCommand::FileImport,
                         PayloadCommands::SingBoxAdd { name, data_file } => {
-                            PayloadCommand::SingBoxAdd { name, config_data: read_input(&data_file)? }
+                            PayloadCommand::SingBoxAdd {
+                                name,
+                                config_data: read_input(&data_file)?,
+                            }
                         }
                         PayloadCommands::SingBoxDel { name } => PayloadCommand::SingBoxDel { name },
                     };

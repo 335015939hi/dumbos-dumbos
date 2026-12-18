@@ -57,8 +57,8 @@ pub fn main(directory: &Path) -> Result<()> {
     }
 
     println!("Generated a matching Ed25519 keypair:");
-    println!("  {} (private key; mode 0600)", private_path.display());
-    println!("  {} (public key; mode 0644)", public_path.display());
+    println!("  {} (private key)", private_path.display());
+    println!("  {} (public key)", public_path.display());
     println!();
     println!("Replace the placeholder files in the repository's top-level keys/ directory:");
     println!("  cp key_private.h <repo>/keys/key_private.h");

@@ -1,6 +1,10 @@
-use dumbtool::ipc::{self, Request, Response, IPC_VERSION};
+use dumbtool::ipc;
+use dumbtool::ipc::IPC_VERSION;
+use dumbtool::ipc::Request;
+use dumbtool::ipc::Response;
 use std::os::unix::fs::FileTypeExt;
-use std::path::{Path, PathBuf};
+use std::path::Path;
+use std::path::PathBuf;
 use tokio::net::UnixListener;
 
 struct SocketCleanup(PathBuf);
