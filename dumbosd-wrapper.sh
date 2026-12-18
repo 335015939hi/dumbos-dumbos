@@ -18,6 +18,10 @@ for path in "$logdir"/*; do
   /system/bin/mv -- "$path" "$oldlogdir"/
 done
 
+# TODO: find better solution
+# give time for boot to complete so /dev/dumbos-userdata exists
+sleep 7
+
 exec >>"$logfile" 2>&1
 
 /system/bin/date
