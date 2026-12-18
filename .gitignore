@@ -17,6 +17,9 @@ a.out
 /dumbtool/target/
 /dumbtool/Cargo.lock
 
+#dumbserver output
+/dumbtool/dumb-codes
+
 #keys
 /keys/
 
