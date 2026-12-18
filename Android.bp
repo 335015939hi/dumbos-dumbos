@@ -54,7 +54,6 @@ cc_binary {
     cflags: [
         "-Wall",
         "-Werror",
-        "-Wno-error=cpp",
         "-D__DUMBOSD__",
     ],
 
