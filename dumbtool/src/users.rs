@@ -6,6 +6,7 @@ use anyhow::bail;
 use anyhow::ensure;
 use core::fmt;
 use std::ffi::OsString;
+use std::fmt::Write;
 use std::fs;
 
 pub struct DumbUser {
@@ -13,6 +14,7 @@ pub struct DumbUser {
     fancyname: String,
     pubkey: Vec<u8>,
     datapath: String,
+    blob_file_path: String,
 }
 
 impl DumbUser {
@@ -52,6 +54,7 @@ impl DumbUser {
             fancyname: fancyname.into(),
             pubkey: public_key.into(),
             datapath: user_path,
+            blob_file_path: user_blob_file_path,
         })
     }
 
@@ -63,6 +66,7 @@ impl DumbUser {
         let user_path = dumbutil::create_user_path(directory, &username.into());
         let user_pubkey_path = dumbutil::create_user_pubkey_path(directory, &username.into());
         let user_fancyname_path = dumbutil::create_user_fancyname_path(directory, &username.into());
+        let user_blob_file_path = dumbutil::create_user_blob_path(directory, &username.into());
 
         let fancyname = match fs::read(user_fancyname_path) {
             Ok(v) => String::from_utf8(v)?,
@@ -94,6 +98,7 @@ impl DumbUser {
             fancyname: fancyname,
             pubkey: pubkey,
             datapath: user_path,
+            blob_file_path: user_blob_file_path,
         }))
     }
     pub fn get_all(directory: &String) -> Result<Vec<Self>> {
@@ -123,6 +128,16 @@ impl DumbUser {
     }
     pub fn path(&self) -> &String {
         &self.datapath
+    }
+
+    pub fn getBlob(&self) -> Result<String> {
+        let data = std::fs::read(&self.blob_file_path)?;
+        let mut s = String::with_capacity(data.len() * 2);
+        for b in data {
+            // Use {:02X} for uppercase hex
+            write!(&mut s, "{:02x}", b)?;
+        }
+        Ok(s)
     }
 
     pub fn uploaded_data_files(&self) -> Result<Vec<OsString>> {

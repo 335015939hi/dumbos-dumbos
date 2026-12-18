@@ -1,5 +1,10 @@
+use std::process::ExitStatus;
+
 use crate::ui::menu;
 use anyhow::Result;
+use crossterm::event::Event;
+use crossterm::event::KeyEventKind;
+use crossterm::terminal;
 use ratatui::DefaultTerminal;
 use ratatui::widgets::ListState;
 
@@ -50,4 +55,55 @@ fn app(terminal: &mut DefaultTerminal) -> Result<()> {
         }
     }
     Ok(())
+}
+
+pub fn pause(terminal: &mut DefaultTerminal) -> Result<()> {
+    terminal::disable_raw_mode()?;
+
+    crossterm::execute!(
+        terminal.backend_mut(),
+        terminal::LeaveAlternateScreen,
+        crossterm::cursor::Show
+    )?;
+
+    Ok(())
+}
+
+pub fn resume(terminal: &mut DefaultTerminal) -> Result<()> {
+    terminal::enable_raw_mode()?;
+
+    crossterm::execute!(
+        terminal.backend_mut(),
+        terminal::EnterAlternateScreen,
+        crossterm::cursor::Hide
+    )?;
+
+    terminal.clear()?;
+
+    Ok(())
+}
+
+pub fn pause_and_run_cmd(
+    terminal: &mut DefaultTerminal,
+    command: &mut std::process::Command,
+    wait_for_keypress: bool,
+) -> Result<ExitStatus> {
+    pause(terminal)?;
+    let result = command.status();
+
+    if wait_for_keypress {
+        println!("");
+        println!("Press any key...");
+        terminal::enable_raw_mode()?;
+        loop {
+            match crossterm::event::read()? {
+                Event::Key(key) if key.kind == KeyEventKind::Press => break,
+                _ => {}
+            }
+        }
+        terminal::disable_raw_mode()?;
+    }
+
+    resume(terminal)?;
+    Ok(result?)
 }

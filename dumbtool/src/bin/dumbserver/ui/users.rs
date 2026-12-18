@@ -33,7 +33,8 @@ fn new_user_dialog(terminal: &mut DefaultTerminal, directory: &String) -> Result
             if displayname.len() == 0 {
                 displayname = username;
             }
-            dumbtool::users::DumbUser::new(directory, username, Some(displayname))?;
+            let user = dumbtool::users::DumbUser::new(directory, username, Some(displayname))?;
+            let _ = show_user_qr_code(terminal, &user);
         }
         None => {}
     }
@@ -176,6 +177,8 @@ fn user_details_dialog(terminal: &mut DefaultTerminal, user: &DumbUser) -> Resul
     } else {
         fields.push(format!("Uploaded files ({})", uploaded_filelist.len()));
     }
+    let index_show_qrcode = fields.len();
+    fields.push("Show QR code".into());
 
     let index_back = fields.len();
     fields.push("--Back--".into());
@@ -197,10 +200,20 @@ fn user_details_dialog(terminal: &mut DefaultTerminal, user: &DumbUser) -> Resul
                             user.fancyname(),
                         )?;
                     }
+                } else if selected == index_show_qrcode {
+                    let _ = show_user_qr_code(terminal, user);
                 }
             }
         }
     }
+    Ok(())
+}
+
+fn show_user_qr_code(terminal: &mut DefaultTerminal, user: &DumbUser) -> Result<()> {
+    let blob = user.getBlob()?;
+    let mut command = std::process::Command::new("qrencode");
+    command.arg("-t").arg("UTF8").arg("-o").arg("-").arg(blob);
+    crate::ui::main::pause_and_run_cmd(terminal, &mut command, true)?;
     Ok(())
 }
 

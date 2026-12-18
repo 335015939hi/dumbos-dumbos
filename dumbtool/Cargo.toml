@@ -6,7 +6,7 @@ build="build.rs"
 
 [dependencies]
 anyhow = "1.0.104"
-axum = "0.8.9"
+axum = { version = "0.8.9", features = ["ws"] }
 chrono = "0.4.45"
 clap = { version = "4", features = ["derive"] }
 crossterm = "0.29.0"
