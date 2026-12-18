@@ -163,22 +163,35 @@ impl DumbConnection {
             stream_id = self.next_stream_id.fetch_add(1, Ordering::Relaxed);
         }
 
+        let mut streams = self.streams.lock().await;
+        if streams.len() >= 128 {
+            return;
+        }
         let (device_tx, mut device_rx) = mpsc::channel::<Bytes>(32);
         let (open_tx, open_rx) = oneshot::channel();
-        self.streams.lock().await.insert(
+        streams.insert(
             stream_id,
             StreamEntry {
                 device_tx,
                 open_tx: Some(open_tx),
             },
         );
+        drop(streams);
 
         if self.send_frame(FRAME_OPEN, stream_id, &[]).await.is_err() {
             self.streams.lock().await.remove(&stream_id);
             return;
         }
 
-        let opened = tokio::time::timeout(Duration::from_secs(10), open_rx).await;
+        let opened = tokio::select! {
+            result = tokio::time::timeout(Duration::from_secs(10), open_rx) => result,
+            changed = shutdown.changed() => {
+                let _ = changed;
+                self.streams.lock().await.remove(&stream_id);
+                let _ = self.send_frame(FRAME_CLOSE, stream_id, &[]).await;
+                return;
+            }
+        };
         match opened {
             Ok(Ok(Ok(()))) => {}
             Ok(Ok(Err(reason))) => {
