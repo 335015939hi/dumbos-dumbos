@@ -3,6 +3,7 @@ pub mod dumb;
 pub mod dumbpayload;
 pub mod dumbutil;
 pub mod events;
+pub mod ipc;
 pub mod log;
 pub mod tables;
 pub mod users;

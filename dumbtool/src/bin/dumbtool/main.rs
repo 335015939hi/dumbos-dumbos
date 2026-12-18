@@ -1,247 +1,187 @@
-mod cmd_cmdget;
-mod cmd_cmdsetraw;
 mod cmd_createheaders;
-mod cmd_datagetset;
-mod cmd_events;
-mod cmd_expire;
-mod cmd_new;
-mod cmd_signature;
-mod cmd_users;
-mod cmdset;
-use anyhow::Result;
-use dumbtool::consts;
 
+use anyhow::{Context, Result, bail, ensure};
 use clap::{Parser, Subcommand};
-use std::string::String;
+use dumbtool::ipc::{self, CodeTarget, Command, PayloadCommand, ResponseData};
+use std::io::{Read, Write};
+use std::path::PathBuf;
 
 #[derive(Parser)]
 struct Args {
+    /// Unix domain socket used by dumbserver
+    #[arg(long, global = true, default_value_os_t = ipc::default_socket_path())]
+    socket: PathBuf,
+    /// code name(s), optionally scoped to --user
+    #[arg(short, long, global = true)]
+    code: Option<Vec<String>>,
+    /// user name(s); multiple users are applied to every code
+    #[arg(short, long, global = true)]
+    user: Option<Vec<String>>,
     #[command(subcommand)]
     command: Commands,
-    /// name of code
-    #[arg(short, long)]
-    code: Option<Vec<String>>,
-    /// file path instead of name of code
-    #[arg(short, long)]
-    file: Option<Vec<String>>,
-    /// directory for DumbOS stuff, WD by default
-    #[arg(short, long, default_value = consts::CODE_FILE_PATH)]
-    directory: String,
-    /// user to use, global by default
-    #[arg(short, long)]
-    user: Option<Vec<String>>,
 }
 
 #[derive(Subcommand)]
 enum Commands {
-    /// create a new payload
     New,
-    /// get the command of payload
     CmdGet,
-    /// set the command as a raw string
-    CmdSetRaw {
-        /// new command string
-        command: String,
-    },
-    /// read the data field
-    /// will concatenate output if multiple files specified
-    DataGet {
-        /// file to write to, stdout by default
-        #[arg(short, long, default_value = "-")]
-        output: String,
-    },
-    /// write to the data field
-    DataSetRaw {
-        /// file to read from, stdin by default
-        #[arg(short, long, default_value = "-")]
-        input: String,
-    },
-    /// get expire date as raw string
+    CmdSetRaw { command: String },
+    DataGet { #[arg(short, long, default_value = "-")] output: String },
+    DataSetRaw { #[arg(short, long, default_value = "-")] input: String },
     ExpireGetRaw,
-    /// set expire date as raw string
-    ExpireSetRaw {
-        /// the new expire time, as raw string
-        expire: String,
-    },
-    /// get expire time
+    ExpireSetRaw { expire: String },
     ExpireGet,
-    /// set expire time
     ExpireSet {
-        /// raw string
-        #[arg(long,conflicts_with_all=&["timestamp","relative"])]
+        #[arg(long, conflicts_with_all = ["timestamp", "relative"])]
         raw: Option<String>,
-        /// UNIX timestamp
-        #[arg(short, long,conflicts_with_all=&["raw","relative"])]
+        #[arg(short, long, conflicts_with_all = ["raw", "relative"])]
         timestamp: Option<u64>,
-        /// relative expire (time after first use), in seconds
-        #[arg(short, long,conflicts_with_all=&["timestamp","raw"])]
+        #[arg(short, long, conflicts_with_all = ["timestamp", "raw"])]
         relative: Option<i32>,
     },
-    /// sign the payload
-    Sign {
-        /// private signing key
-        #[arg(short, long)]
-        key: String,
-    },
-    /// verify signature of payload
-    Verify {
-        /// public verifying key
-        #[arg(short, long)]
-        key: String,
-    },
-
-    /// set the command of the payload
-    CommandSet {
-        #[command(subcommand)]
-        command: PayloadCommand,
-    },
-    /// create a new user.
-    /// specify usernames by --user. set the display name with text after a '/' (allow special
-    /// characters, chinese, etc.)
+    /// Sign payloads using the supplied Ed25519 private key (64 hex characters).
+    Sign { #[arg(short, long)] key: String },
+    /// Verify payloads using the supplied Ed25519 public key (64 hex characters).
+    Verify { #[arg(short, long)] key: String },
+    CommandSet { #[command(subcommand)] command: PayloadCommands },
     CreateUser,
-    /// create the public/private key header files required to compile the DumbOS server and client.
-    /// copy the generated key_*.h headers into /repo/root/keys/ (or just use --directory /repo/root/keys/)
-    CreateKeyHeaders,
-    /// read the events database
-    Events {
-        #[arg(short, long)]
-        clear: bool,
+    /// Generate matching Ed25519 C key headers locally; dumbserver is not required.
+    CreateKeyHeaders {
+        /// Output directory (current directory by default)
+        #[arg(short, long, default_value = ".")]
+        directory: PathBuf,
     },
+    Events { #[arg(short, long)] clear: bool },
 }
 
 #[derive(Subcommand)]
-enum PayloadCommand {
-    // subcommands for high level payload commands
-    /// no-op, doesn't do anything. useful for testing, or disabling
+enum PayloadCommands {
     Ok,
-    /// install a apk file
-    InstallThis {
-        /// path of apk file
-        apk: String,
-    },
-    /// export local storage to external USB (format as exfat)
+    InstallThis { apk: String },
     FileExport,
-    /// import files from external USB (formate as exfat) to local storage
     FileImport,
-    /// allow an app, by package name, to access network. note that this is UID-based and certain
-    /// apps (especially system apps) may share UIDs, allowing one app will allow all apps sharing
-    /// the same UID
-    /// allow domain to be connected, via sing-box
     SingBoxAdd { name: String, data_file: String },
-    /// remove a domain from sing-box's allow list
     SingBoxDel { name: String },
 }
 
-fn main() -> Result<()> {
-    let args = Args::parse();
-    let code = args.code;
-    let file = args.file;
-    let mut dumb_dir = args.directory;
-    let users = if args.user != None {
-        args.user.unwrap()
+fn read_input(path: &str) -> Result<Vec<u8>> {
+    let mut data = Vec::new();
+    if path == "-" {
+        std::io::stdin().read_to_end(&mut data)?;
     } else {
-        Vec::new()
-    };
-    if !dumb_dir.ends_with('/') {
-        dumb_dir.push('/');
+        data = std::fs::read(path).with_context(|| format!("reading {path}"))?;
     }
-    let dumb_dir = dumb_dir;
-    let mut filelist: Vec<String> = Vec::new();
-    if code != None {
-        for codename in code.unwrap() {
-            if users.len() == 0 {
-                filelist.push(format!(
-                    "{}{}{}",
-                    dumb_dir,
-                    consts::CODE_FILE_PREFIX,
-                    codename
-                ));
-            } else {
-                for user in &users {
-                    filelist.push(format!(
-                        "{}{}/{}{}",
-                        dumb_dir,
-                        user,
-                        consts::CODE_FILE_PREFIX,
-                        codename
-                    ));
-                }
-            }
-        }
-    }
-    if file != None {
-        for filename in file.unwrap() {
-            filelist.push(filename);
-        }
-    }
+    Ok(data)
+}
 
-    match args.command {
-        Commands::New => {
-            cmd_new::main(&filelist)?;
+fn write_output(path: &str, data: &[u8]) -> Result<()> {
+    if path == "-" {
+        std::io::stdout().write_all(data)?;
+    } else {
+        std::fs::write(path, data).with_context(|| format!("writing {path}"))?;
+    }
+    Ok(())
+}
+
+fn targets(codes: Option<Vec<String>>, users: Option<Vec<String>>) -> Result<Vec<CodeTarget>> {
+    let codes = codes.unwrap_or_default();
+    ensure!(!codes.is_empty(), "specify at least one --code");
+    let users = users.unwrap_or_default();
+
+    let mut targets = Vec::new();
+    for code in codes {
+        if users.is_empty() {
+            targets.push(CodeTarget { code, user: None });
+        } else {
+            for user in &users {
+                targets.push(CodeTarget {
+                    code: code.clone(),
+                    user: Some(user.clone()),
+                });
+            }
         }
-        Commands::CmdGet => {
-            cmd_cmdget::main(&filelist)?;
-        }
-        Commands::CmdSetRaw { command } => {
-            cmd_cmdsetraw::main(&filelist, &command)?;
-        }
-        Commands::DataSetRaw { input } => {
-            cmd_datagetset::setdata(&filelist, &input)?;
-        }
-        Commands::DataGet { output } => {
-            cmd_datagetset::getdata(&filelist, &output)?;
-        }
-        Commands::ExpireSetRaw { expire } => {
-            cmd_expire::set_raw(&filelist, &expire)?;
-        }
-        Commands::ExpireGetRaw => {
-            cmd_expire::get_raw(&filelist)?;
-        }
-        Commands::ExpireSet {
-            raw,
-            timestamp,
-            relative,
-        } => {
-            cmd_expire::set(&filelist, &raw, &timestamp, &relative)?;
-        }
-        Commands::ExpireGet => {
-            cmd_expire::get(&filelist)?;
-        }
-        Commands::Sign { key } => {
-            cmd_signature::sign(&filelist, &key)?;
-        }
-        Commands::Verify { key } => {
-            cmd_signature::verify(&filelist, &key)?;
-        }
+    }
+    Ok(targets)
+}
+
+#[tokio::main]
+async fn main() -> Result<()> {
+    let args = Args::parse();
+    let socket = args.socket.clone();
+    let command = match args.command {
+        Commands::Events { clear } => Command::Events { clear },
         Commands::CreateUser => {
-            cmd_users::create(&dumb_dir, &users)?;
+            let users = args.user.unwrap_or_default();
+            ensure!(!users.is_empty(), "specify at least one --user");
+            Command::CreateUsers { users }
         }
-        Commands::CreateKeyHeaders => {
-            cmd_createheaders::main(&dumb_dir)?;
+        Commands::CreateKeyHeaders { directory } => {
+            cmd_createheaders::main(&directory)?;
+            return Ok(());
         }
-        Commands::Events { clear } => {
-            cmd_events::main(&dumb_dir, clear)?;
+        command => {
+            let targets = targets(args.code, args.user)?;
+            match command {
+                Commands::New => Command::New { targets },
+                Commands::CmdGet => Command::GetCommand { targets },
+                Commands::CmdSetRaw { command } => Command::SetCommandRaw { targets, command },
+                Commands::DataGet { output } => {
+                    match ipc::call(&socket, Command::GetData { targets }).await? {
+                        ResponseData::Bytes(data) => write_output(&output, &data)?,
+                        _ => bail!("unexpected response from server"),
+                    }
+                    return Ok(());
+                }
+                Commands::DataSetRaw { input } => {
+                    Command::SetData { targets, data: read_input(&input)? }
+                }
+                Commands::ExpireGetRaw => Command::GetExpiryRaw { targets },
+                Commands::ExpireSetRaw { expire } => {
+                    Command::SetExpiryRaw { targets, expiry: expire }
+                }
+                Commands::ExpireGet => Command::GetExpiry { targets },
+                Commands::ExpireSet { raw, timestamp, relative } => {
+                    let value = if let Some(raw) = raw {
+                        raw
+                    } else if let Some(timestamp) = timestamp {
+                        timestamp.to_string()
+                    } else if let Some(relative) = relative {
+                        format!(":{relative}")
+                    } else {
+                        bail!("specify --raw, --timestamp, or --relative")
+                    };
+                    Command::SetExpiryRaw { targets, expiry: value }
+                }
+                Commands::Sign { key } => Command::Sign { targets, key },
+                Commands::Verify { key } => Command::Verify { targets, key },
+                Commands::CommandSet { command } => {
+                    let command = match command {
+                        PayloadCommands::Ok => PayloadCommand::Ok,
+                        PayloadCommands::InstallThis { apk } => {
+                            PayloadCommand::InstallThis { apk_data: read_input(&apk)? }
+                        }
+                        PayloadCommands::FileExport => PayloadCommand::FileExport,
+                        PayloadCommands::FileImport => PayloadCommand::FileImport,
+                        PayloadCommands::SingBoxAdd { name, data_file } => {
+                            PayloadCommand::SingBoxAdd { name, config_data: read_input(&data_file)? }
+                        }
+                        PayloadCommands::SingBoxDel { name } => PayloadCommand::SingBoxDel { name },
+                    };
+                    Command::CommandSet { targets, command }
+                }
+                _ => unreachable!(),
+            }
         }
-        Commands::CommandSet { command } => match command {
-            PayloadCommand::Ok => {
-                cmdset::ok(&filelist)?;
+    };
+
+    match ipc::call(&socket, command).await? {
+        ResponseData::Ok => {}
+        ResponseData::Lines(lines) => {
+            for line in lines {
+                println!("{line}");
             }
-            PayloadCommand::InstallThis { apk } => {
-                cmdset::install_this(&filelist, &apk)?;
-            }
-            PayloadCommand::FileExport => {
-                cmdset::file_export(&filelist)?;
-            }
-            PayloadCommand::FileImport => {
-                cmdset::file_import(&filelist)?;
-            }
-            PayloadCommand::SingBoxAdd { name, data_file } => {
-                cmdset::singbox_add(&filelist, &name, &data_file)?;
-            }
-            PayloadCommand::SingBoxDel { name } => {
-                cmdset::singbox_deny(&filelist, &name)?;
-            }
-        },
+        }
+        ResponseData::Bytes(data) => std::io::stdout().write_all(&data)?,
     }
     Ok(())
 }

@@ -7,7 +7,7 @@ use dumbtool::users;
 use crate::server;
 
 unsafe extern "C" {
-    //defined in c/server_key_private.c
+    // defined in c/server_private_key.c
     fn server_internal_get_private_key() -> *const std::os::raw::c_char;
 }
 

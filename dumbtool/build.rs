@@ -9,6 +9,7 @@ fn main() {
         "c/requestid.h",
         "c/requestid.c",
         "c/key_private.h",
+        "../keys/key_private.h",
         "c/server_private_key.c",
         "c/log.c",
     ] {

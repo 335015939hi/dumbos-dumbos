@@ -192,7 +192,7 @@ impl DumbPayload {
         Ok((is_relative, is_default, expire))
     }
     pub fn set_expire_default(&mut self) -> Result<()> {
-        self.set_expire_raw(&"_".into()) // any invalid string will do
+        self.set_expire_raw(&"_".into())
     }
     pub fn set_expire_relative(&mut self, offset: i64) -> Result<()> {
         self.set_expire_raw(&format!(":{offset}"))
@@ -243,9 +243,7 @@ impl DumbPayload {
 
     pub fn command_install_this_apk(&mut self, apk_path: &String) -> Result<()> {
         let apk_data = util::read_file(&apk_path)?;
-        self.set_command(&consts::CMD_INSTALLTHIS.into())?;
-        self.set_data(&apk_data)?;
-        Ok(())
+        self.command_install_this_apkdata(&apk_data)
     }
     pub fn command_install_this_apkdata(&mut self, apk_data: &Vec<u8>) -> Result<()> {
         self.set_command(&consts::CMD_INSTALLTHIS.into())?;
@@ -253,10 +251,13 @@ impl DumbPayload {
         Ok(())
     }
     pub fn command_singbox_add(&mut self, name: &String, data_file: &String) -> Result<()> {
+        let config_data = util::read_file(data_file)?;
+        self.command_singbox_add_data(name, &config_data)
+    }
+    pub fn command_singbox_add_data(&mut self, name: &String, config_data: &Vec<u8>) -> Result<()> {
         self.set_command(&consts::CMD_SINGBOX_ADD.into())?;
         let mut data = CString::new(name.clone()).unwrap().into_bytes_with_nul();
-        let mut config_data = util::read_file(&data_file)?;
-        data.append(&mut config_data);
+        data.extend_from_slice(config_data);
         self.set_data(&data)
     }
     pub fn command_singbox_del(&mut self, name: &String) -> Result<()> {
