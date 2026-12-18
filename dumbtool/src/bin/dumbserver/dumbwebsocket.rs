@@ -142,7 +142,7 @@ impl DumbConnection {
                         }
                         Err(error) => {
                             Event::error(
-                                "accepting forwarded TCP connection",
+                                &"accepting forwarded TCP connection".into(),
                                 &error.to_string(),
                             ).dispatch();
                             break;
@@ -195,7 +195,7 @@ impl DumbConnection {
         match opened {
             Ok(Ok(Ok(()))) => {}
             Ok(Ok(Err(reason))) => {
-                Event::error("opening device-side TCP connection", &reason).dispatch();
+                Event::error(&"opening device-side TCP connection".into(), &reason).dispatch();
                 self.streams.lock().await.remove(&stream_id);
                 let _ = self.send_frame(FRAME_CLOSE, stream_id, &[]).await;
                 return;
@@ -369,8 +369,11 @@ async fn handler(socket: WebSocket, username: String) {
     let previous = match ACTIVE_CONNECTIONS.write() {
         Ok(mut connections) => connections.insert(username.clone(), Arc::clone(&connection)),
         Err(_) => {
-            Event::error("registering WebSocket connection", "connection map lock poisoned")
-                .dispatch();
+            Event::error(
+                &"registering WebSocket connection".into(),
+                &"connection map lock poisoned".into(),
+            )
+            .dispatch();
             return;
         }
     };
@@ -465,7 +468,7 @@ pub async fn main(
             }
         },
         Err(e) => {
-            Event::error("verifying request", &e).dispatch();
+            Event::error(&"verifying request".into(), &e).dispatch();
             return StatusCode::INTERNAL_SERVER_ERROR.into_response();
         }
     }
