@@ -2,6 +2,7 @@ use dumbtool::ipc;
 use dumbtool::ipc::IPC_VERSION;
 use dumbtool::ipc::Request;
 use dumbtool::ipc::Response;
+use dumbtool::ipc::{Command, ResponseData};
 use std::os::unix::fs::FileTypeExt;
 use std::path::Path;
 use std::path::PathBuf;
@@ -83,12 +84,26 @@ pub async fn serve(bound: BoundSocket, directory: String) -> anyhow::Result<()> 
                 let result = if request.version != IPC_VERSION {
                     Err(format!("unsupported IPC version {}", request.version))
                 } else {
-                    tokio::task::spawn_blocking(move || {
-                        super::operations::dispatch(&directory, request.command)
-                    })
-                    .await
-                    .map_err(|e| format!("operation task failed: {e}"))
-                    .and_then(|r| r.map_err(|e| format!("{e:#}")))
+                    let operation: anyhow::Result<ResponseData> = match request.command {
+                        Command::OpenTcp { user } => {
+                            super::dumbwebsocket::open_tcp(&user).await
+                        }
+                        Command::CloseTcp { user } => {
+                            super::dumbwebsocket::close_tcp(&user).await
+                        }
+                        Command::ListTcp => super::dumbwebsocket::list_tcp().await,
+                        Command::ListConnections => {
+                            super::dumbwebsocket::list_connections()
+                        }
+                        command => {
+                            tokio::task::spawn_blocking(move || {
+                                super::operations::dispatch(&directory, command)
+                            })
+                            .await
+                            .map_err(|e| anyhow::anyhow!("operation task failed: {e}"))?
+                        }
+                    };
+                    operation.map_err(|e| format!("{e:#}"))
                 };
 
                 let response = Response {

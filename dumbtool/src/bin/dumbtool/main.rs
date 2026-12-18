@@ -83,6 +83,14 @@ enum Commands {
         #[arg(long)]
         clear: bool,
     },
+    /// Open a server-side TCP listener for a connected device.
+    OpenTcp { username: String },
+    /// Close the server-side TCP listener for a connected device.
+    CloseTcp { username: String },
+    /// List devices with an open TCP forward.
+    ListTcp,
+    /// List devices with an active WebSocket connection.
+    ListConnections,
 }
 
 #[derive(Subcommand)]
@@ -140,6 +148,10 @@ async fn main() -> Result<()> {
     let args = Args::parse();
     let socket = args.socket.clone();
     let command = match args.command {
+        Commands::OpenTcp { username } => Command::OpenTcp { user: username },
+        Commands::CloseTcp { username } => Command::CloseTcp { user: username },
+        Commands::ListTcp => Command::ListTcp,
+        Commands::ListConnections => Command::ListConnections,
         Commands::Events { clear } => Command::Events { clear },
         Commands::CreateUser => {
             let users = args.user.unwrap_or_default();

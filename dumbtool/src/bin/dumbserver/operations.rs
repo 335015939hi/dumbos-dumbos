@@ -238,6 +238,12 @@ fn dispatch_inner(directory: &str, command: Command) -> Result<ResponseData> {
             Ok(ResponseData::Ok)
         }
         Command::Events { clear } => events(clear),
+        Command::OpenTcp { .. }
+        | Command::CloseTcp { .. }
+        | Command::ListTcp
+        | Command::ListConnections => {
+            bail!("tunnel commands must be dispatched by the async IPC server")
+        }
     }
 }
 

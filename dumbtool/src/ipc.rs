@@ -6,7 +6,7 @@ use std::sync::atomic::{AtomicU64, Ordering};
 use tokio::io::{AsyncReadExt, AsyncWriteExt};
 use tokio::net::UnixStream;
 
-pub const IPC_VERSION: u16 = 2;
+pub const IPC_VERSION: u16 = 3;
 const MAX_FRAME_SIZE: usize = 256 * 1024 * 1024;
 static NEXT_REQUEST_ID: AtomicU64 = AtomicU64::new(1);
 
@@ -28,6 +28,10 @@ pub enum PayloadCommand {
 
 #[derive(Debug, Serialize, Deserialize)]
 pub enum Command {
+    OpenTcp { user: String },
+    CloseTcp { user: String },
+    ListTcp,
+    ListConnections,
     New { targets: Vec<CodeTarget> },
     GetCommand { targets: Vec<CodeTarget> },
     SetCommandRaw { targets: Vec<CodeTarget>, command: String },
