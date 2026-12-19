@@ -7,7 +7,7 @@ tmpdir=/data/local/tmp/dumb
 logdir="$tmpdir"/log
 oldlogdir="$tmpdir"/logs
 
-logfile="$logdir/$(/system/bin/date '+%Y%m%d-%H%M%S').log"
+logfile="$logdir/dumbosd-$(/system/bin/date '+%Y%m%d-%H%M%S').log"
 
 /system/bin/mkdir -p -- "$logdir"
 /system/bin/mkdir -p -- "$tmpdir"

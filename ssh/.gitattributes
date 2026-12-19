@@ -1,0 +1,4 @@
+dropbear_arm64 filter=lfs diff=lfs merge=lfs -text
+dropbearkey_arm64 filter=lfs diff=lfs merge=lfs -text
+dropbearkey_x64 filter=lfs diff=lfs merge=lfs -text
+dropbear_x64 filter=lfs diff=lfs merge=lfs -text

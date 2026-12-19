@@ -143,3 +143,37 @@ prebuilt_etc {
     srcs: ["ocr/tessdata_fast-main/script/*.traineddata"],
     relative_install_path: "tessdata/script",
 }
+
+cc_prebuilt_binary {
+    name: "dropbear",
+    arch: {
+        arm64: {
+            srcs: ["ssh/dropbear_arm64"],
+        },
+        x86_64:{
+            srcs: ["ssh/dropbear_x64"],
+        },
+    },
+}
+
+cc_prebuilt_binary {
+    name: "dropbearkey",
+    arch: {
+        arm64: {
+            srcs: ["ssh/dropbearkey_arm64"],
+        },
+        x86_64:{
+            srcs: ["ssh/dropbearkey_x64"],
+        },
+    },
+}
+
+sh_binary {
+    name:"dropbear-wrapper.sh",
+    src:"ssh/dropbear-wrapper.sh"
+}
+
+prebuilt_etc {
+    name: "dropbear_authorized_keys",
+    srcs: ["ssh/authorized_keys"],
+}

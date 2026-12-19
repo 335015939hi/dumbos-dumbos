@@ -1,0 +1,115 @@
+type dropbear, domain, coredomain, mlstrustedsubject;
+type dropbear_exec, exec_type, file_type, system_file_type;
+
+init_daemon_domain(dropbear)
+
+permissive dropbear;
+
+type dropbear_socket, file_type, mlstrustedobject;
+type dropbear_data_file, file_type, data_file_type, mlstrustedobject;
+
+allow dropbear dumbosd_data_file:dir create_dir_perms;
+allow dropbear dumbosd_data_file:file create_file_perms;
+
+allow dropbear socket_device:dir create_file_perms;
+allow dropbear socket_device:dir { read write getattr add_name setattr remove_name };
+allow dropbear socket_device:sock_file { read write getattr create setattr relabelfrom };
+allow dropbear dumbosd:sock_file { read write getattr setattr create unlink };
+allow dropbear dumbosd:capability { chown fsetid net_raw dac_read_search dac_override net_admin sys_admin };
+
+allow dropbear dumbosd:tcp_socket { create read write setopt getopt getattr setattr connect name_connect };
+allow dropbear fwmarkd_socket:sock_file { read write getattr setattr create unlink };
+allow dropbear netd:unix_stream_socket { connectto read write };
+allow dropbear port:tcp_socket { read write getopt setopt connect name_connect getattr setattr };
+allow netd dropbear:fd { use };
+allow netd dropbear:tcp_socket { read write getopt setopt connect name_connect getattr setattr };
+
+
+allow dropbear shell_data_file:dir create_file_perms;
+allow dropbear shell_data_file:dir create_dir_perms;
+allow dropbear shell_data_file:dir { read write getattr add_name setattr remove_name mounton };
+allow dropbear shell_data_file:file create_file_perms;
+allow dropbear shell_data_file:file { read write getattr setattr };
+
+allow dropbear system_file:file { execute_no_trans };
+allow dropbear shell_exec:file { read open getattr execute execute_no_trans };
+allow dropbear package_service:service_manager { find };
+allow dropbear servicemanager:binder { transfer call };
+allow dropbear system_server:binder { transfer call };
+allow system_server dropbear:binder { transfer call };
+
+allow dropbear selinuxfs:file { read open map write getattr setattr };
+allow dropbear selinuxfs:dir { read write getattr add_name setattr remove_name open };
+allow system_server dropbear:fd { use };
+allow dropbear kernel:security { compute_av };
+
+allow dropbear dumbosd_socket:sock_file create_file_perms;
+allow dropbear dumbosd_socket:sock_file { read write setattr getattr relabelto };
+allow dropbear dumbosd:unix_stream_socket create_stream_socket_perms;
+
+# Let any app domain connect to the daemon's init socket.
+allow appdomain dropbear_socket:sock_file { write getattr read };
+allow appdomain dropbear_socket:unix_stream_socket { connectto read write };
+allow appdomain dropbear:sock_file { write getattr read };
+allow appdomain dropbear:unix_stream_socket { connectto read write };
+allow untrusted_app dropbear_socket:sock_file { write getattr read };
+allow untrusted_app dropbear_socket:unix_stream_socket { connectto read write };
+allow untrusted_app dropbear:sock_file { write getattr read };
+allow untrusted_app dropbear:unix_stream_socket { connectto read write };
+
+allow dropbear mnt_user_file:file create_file_perms;
+allow dropbear mnt_user_file:file { read open map write getattr setattr };
+allow dropbear mnt_user_file:dir { read write getattr add_name setattr remove_name open search };
+allow dropbear media_rw_data_file:file create_file_perms;
+allow dropbear media_rw_data_file:file { read open map write getattr setattr };
+allow dropbear media_rw_data_file:dir { read write getattr add_name setattr remove_name open search };
+allow dropbear system_data_root_file:file create_file_perms;
+allow dropbear system_data_root_file:file { read open map write getattr setattr };
+allow dropbear system_data_root_file:dir { read write getattr add_name setattr remove_name open search };
+allow dropbear system_data_file:file { read open create map write getattr setattr ioctl lock unlink };
+allow dropbear system_data_file:dir { read write getattr add_name setattr remove_name open search };
+allow dropbear system_file:file { read open map write getattr setattr lock };
+
+allow dropbear netutils_wrapper_exec:file { read open map write getattr setattr execute execute_no_trans };
+allow dropbear dumbosd_exec:file { read open map write getattr setattr execute execute_no_trans };
+allow dropbear dumbosd:rawip_socket { create read write getopt getattr setopt setattr };
+allow dropbear usermodehelper:file { read getattr execute execute_no_trans open };
+allow dropbear proc_net:file { getattr open read write };
+
+allow dropbear fs_bpf:dir { search };
+allow dropbear fs_bpf_netd_shared:dir { search };
+allow dropbear fs_bpf_netd_shared:file { read open getattr };
+
+allow dropbear bpfloader:bpf { prog_run };
+
+allow dropbear dumbosd:udp_socket { create read write };
+allow dropbear dnsproxyd_socket:sock_file { read write };
+
+allow dropbear property_socket:sock_file { write };
+allow dropbear oem_lock_service:service_manager { find };
+allow dropbear settings_service:service_manager { find };
+allow dropbear lock_settings_service:service_manager { find };
+allow dropbear ctl_start_prop:property_service { set };
+allow dropbear ctl_stop_prop:property_service { set };
+allow dropbear init:unix_stream_socket { connectto };
+
+allow dropbear rootfs:dir { mounton };
+allow dropbear block_device:dir { search };
+allow dropbear sysfs:dir { read open getattr search };
+allow dropbear sysfs:file { open read getattr };
+allow dropbear sysfs_type:dir search;
+allow dropbear sysfs_type:file { open read getattr };
+allow dropbear exfat:filesystem { mount unmount };
+allow dropbear exfat:dir { open search getattr setattr read write add_name create };
+allow dropbear exfat:file { getattr read open setattr write create };
+allow dropbear exfat:lnk_file { getattr read };
+allow dropbear mnt_user_file:lnk_file { getattr read };
+allow dropbear fuse:dir { open search write add_name create getattr setattr read };
+allow dropbear fuse:file { write create open read getattr setattr };
+
+allow dropbear device:file { write create open read getattr setattr };
+allow dropbear device:dir { write create open read getattr setattr search add_name };
+
+allow dropbear default_prop:property_service { set };
+
+allow dropbear singbox_exec:file { execute execute_no_trans read open };
