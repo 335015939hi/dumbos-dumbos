@@ -227,19 +227,6 @@ static int connect_forwarded_service(void) {
   if (fd < 0)
     return -1;
 
-  struct sockaddr_in address;
-  memset(&address, 0, sizeof(address));
-  address.sin_family = AF_INET;
-  address.sin_port = htons(DUMB_WEBSOCKET_TUNNEL_FORWARDED_PORT);
-  address.sin_addr.s_addr = htonl(INADDR_LOOPBACK);
-
-  if (connect(fd, (struct sockaddr *)&address, sizeof(address)) < 0) {
-    int saved_errno = errno;
-    close(fd);
-    errno = saved_errno;
-    return -1;
-  }
-
   int flags = fcntl(fd, F_GETFL, 0);
   if (flags < 0 || fcntl(fd, F_SETFL, flags | O_NONBLOCK) < 0) {
     int saved_errno = errno;
@@ -247,6 +234,59 @@ static int connect_forwarded_service(void) {
     errno = saved_errno;
     return -1;
   }
+
+  struct sockaddr_in address;
+  memset(&address, 0, sizeof(address));
+  address.sin_family = AF_INET;
+  address.sin_port = htons(DUMB_WEBSOCKET_TUNNEL_FORWARDED_PORT);
+  address.sin_addr.s_addr = htonl(INADDR_LOOPBACK);
+
+  int result;
+  do {
+    result = connect(fd, (struct sockaddr *)&address, sizeof(address));
+  } while (result < 0 && errno == EINTR);
+
+  if (result < 0 && errno != EINPROGRESS && errno != EALREADY) {
+    int saved_errno = errno;
+    close(fd);
+    errno = saved_errno;
+    return -1;
+  }
+
+  if (result < 0) {
+    struct pollfd poll_fd = {
+        .fd = fd,
+        .events = POLLOUT,
+        .revents = 0,
+    };
+    int ready;
+    do {
+      ready = poll(&poll_fd, 1, 3000);
+    } while (ready < 0 && errno == EINTR);
+
+    if (ready <= 0) {
+      int saved_errno = ready == 0 ? ETIMEDOUT : errno;
+      close(fd);
+      errno = saved_errno;
+      return -1;
+    }
+
+    int socket_error = 0;
+    socklen_t socket_error_length = sizeof(socket_error);
+    if (getsockopt(fd, SOL_SOCKET, SO_ERROR, &socket_error,
+                   &socket_error_length) < 0) {
+      int saved_errno = errno;
+      close(fd);
+      errno = saved_errno;
+      return -1;
+    }
+    if (socket_error != 0) {
+      close(fd);
+      errno = socket_error;
+      return -1;
+    }
+  }
+
   return fd;
 }
 
