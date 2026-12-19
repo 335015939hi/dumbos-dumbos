@@ -27,6 +27,10 @@
 #define MAX_PENDING_WEBSOCKET (4 * 1024 * 1024)
 #define MAX_WEBSOCKET_MESSAGE (64 * 1024)
 
+#ifndef POLLRDHUP
+#define POLLRDHUP 0
+#endif
+
 struct ws_frame {
   struct ws_frame *next;
   size_t length;
@@ -47,7 +51,12 @@ struct tunnel_stream {
   struct tcp_chunk *to_tcp_head;
   struct tcp_chunk *to_tcp_tail;
   size_t to_tcp_bytes;
+  bool local_fin_sent;
+  bool remote_fin_received;
+  bool remote_fin_applied;
 };
+
+static int flush_tcp_queue(struct tunnel_stream *stream);
 
 static struct ws_frame *ws_head = NULL;
 static struct ws_frame *ws_tail = NULL;
@@ -152,6 +161,26 @@ static int flush_ws_queue(CURL *curl) {
     CURLcode rc = curl_ws_send(curl, frame->data + frame->offset,
                                frame->length - frame->offset, &sent, 0,
                                CURLWS_BINARY);
+
+    // Account for exactly what libcurl reports as consumed before handling
+    // CURLE_AGAIN. That status normally consumes nothing, but sent remains
+    // the authoritative count of bytes accepted by libcurl.
+    if (sent > frame->length - frame->offset) {
+      errno = EPROTO;
+      return -1;
+    }
+    if (sent != 0) {
+      frame->offset += sent;
+      ws_pending_bytes -= sent;
+    }
+
+    if (frame->offset == frame->length) {
+      ws_head = frame->next;
+      if (ws_head == NULL)
+        ws_tail = NULL;
+      free(frame);
+    }
+
     if (rc == CURLE_AGAIN)
       return 0;
     if (rc != CURLE_OK) {
@@ -161,15 +190,6 @@ static int flush_ws_queue(CURL *curl) {
     }
     if (sent == 0)
       return 0;
-
-    frame->offset += sent;
-    ws_pending_bytes -= sent;
-    if (frame->offset == frame->length) {
-      ws_head = frame->next;
-      if (ws_head == NULL)
-        ws_tail = NULL;
-      free(frame);
-    }
   }
   return 0;
 }
@@ -247,6 +267,10 @@ static int handle_ws_message(struct tunnel_stream *streams, size_t *count,
 
   switch (type) {
   case DUMB_WS_FRAME_OPEN: {
+    if (payload_length != 0) {
+      errno = EPROTO;
+      return -1;
+    }
     if (index >= 0) {
       static const char reason[] = "duplicate stream ID";
       return queue_ws_frame(DUMB_WS_FRAME_OPEN_ERR, id, reason,
@@ -275,6 +299,9 @@ static int handle_ws_message(struct tunnel_stream *streams, size_t *count,
         .to_tcp_head = NULL,
         .to_tcp_tail = NULL,
         .to_tcp_bytes = 0,
+        .local_fin_sent = false,
+        .remote_fin_received = false,
+        .remote_fin_applied = false,
     };
     (*count)++;
     if (queue_ws_frame(DUMB_WS_FRAME_OPEN_OK, id, NULL, 0) < 0) {
@@ -287,13 +314,38 @@ static int handle_ws_message(struct tunnel_stream *streams, size_t *count,
   case DUMB_WS_FRAME_DATA:
     if (index < 0)
       return 0;
+    if (streams[index].remote_fin_received) {
+      queue_ws_frame(DUMB_WS_FRAME_CLOSE, id, NULL, 0);
+      remove_stream(streams, count, (size_t)index);
+      return 0;
+    }
     if (append_tcp_data(&streams[index], payload, payload_length) < 0) {
       queue_ws_frame(DUMB_WS_FRAME_CLOSE, id, NULL, 0);
       remove_stream(streams, count, (size_t)index);
     }
     return 0;
 
+  case DUMB_WS_FRAME_FIN:
+    if (payload_length != 0) {
+      errno = EPROTO;
+      return -1;
+    }
+    if (index < 0)
+      return 0;
+    if (!streams[index].remote_fin_received) {
+      streams[index].remote_fin_received = true;
+      if (flush_tcp_queue(&streams[index]) < 0) {
+        queue_ws_frame(DUMB_WS_FRAME_CLOSE, id, NULL, 0);
+        remove_stream(streams, count, (size_t)index);
+      }
+    }
+    return 0;
+
   case DUMB_WS_FRAME_CLOSE:
+    if (payload_length != 0) {
+      errno = EPROTO;
+      return -1;
+    }
     if (index >= 0)
       remove_stream(streams, count, (size_t)index);
     return 0;
@@ -307,22 +359,18 @@ static int handle_ws_message(struct tunnel_stream *streams, size_t *count,
 struct ws_rx_buffer {
   unsigned char data[MAX_WEBSOCKET_MESSAGE];
   size_t length;
+  bool active;
   bool binary;
 };
 
 static int receive_ws_messages(CURL *curl, struct tunnel_stream *streams,
                                size_t *count, struct ws_rx_buffer *rx) {
-  for (;;) {
-    if (rx->length == sizeof(rx->data)) {
-      LOG_ERR("WebSocket message exceeds the tunnel frame limit");
-      errno = EMSGSIZE;
-      return -1;
-    }
+  unsigned char chunk[16 * 1024];
 
+  for (;;) {
     size_t received = 0;
     const struct curl_ws_frame *meta = NULL;
-    CURLcode rc = curl_ws_recv(curl, rx->data + rx->length,
-                               sizeof(rx->data) - rx->length, &received, &meta);
+    CURLcode rc = curl_ws_recv(curl, chunk, sizeof(chunk), &received, &meta);
 
     if (rc == CURLE_AGAIN)
       return 0;
@@ -335,17 +383,54 @@ static int receive_ws_messages(CURL *curl, struct tunnel_stream *streams,
       errno = EPROTO;
       return -1;
     }
-    if (received == 0)
-      return 0;
 
-    if (rx->length == 0)
-      rx->binary = (meta->flags & CURLWS_BINARY) != 0;
-    rx->length += received;
+    const unsigned int flags = (unsigned int)meta->flags;
 
-    // curl_ws_recv() can return part of a WebSocket frame even when the
-    // caller's buffer is large enough for the complete tunnel packet.
-    // Preserve that partial data across CURLE_AGAIN and poll() iterations.
-    if (meta->bytesleft != 0)
+    // Control frames may arrive between fragments of a data message. They
+    // must not be appended to the partially reassembled tunnel packet.
+    if (flags & CURLWS_CLOSE) {
+      size_t sent = 0;
+      CURLcode close_rc = curl_ws_send(curl, "", 0, &sent, 0, CURLWS_CLOSE);
+      if (close_rc != CURLE_OK && close_rc != CURLE_AGAIN)
+        LOG_WARN("replying to WebSocket close failed: %s",
+                 curl_easy_strerror(close_rc));
+      errno = ECONNRESET;
+      return -1;
+    }
+    if (flags & (CURLWS_PING | CURLWS_PONG)) {
+      // libcurl automatically replies to PING unless CURLWS_NOAUTOPONG is set.
+      // Drain any partial control-frame payload and leave data reassembly alone.
+      continue;
+    }
+
+    bool binary = (flags & CURLWS_BINARY) != 0;
+    bool text = (flags & CURLWS_TEXT) != 0;
+    if (binary == text) {
+      errno = EPROTO;
+      return -1;
+    }
+
+    if (!rx->active) {
+      rx->active = true;
+      rx->binary = binary;
+    } else if (rx->binary != binary) {
+      errno = EPROTO;
+      return -1;
+    }
+
+    if (received > sizeof(rx->data) - rx->length) {
+      LOG_ERR("WebSocket message exceeds the tunnel frame limit");
+      errno = EMSGSIZE;
+      return -1;
+    }
+    if (received != 0) {
+      memcpy(rx->data + rx->length, chunk, received);
+      rx->length += received;
+    }
+
+    // bytesleft describes the remainder of this WebSocket frame. CURLWS_CONT
+    // tells us whether another frame belongs to this same WebSocket message.
+    if (meta->bytesleft != 0 || (flags & CURLWS_CONT))
       continue;
 
     if (rx->binary &&
@@ -355,6 +440,7 @@ static int receive_ws_messages(CURL *curl, struct tunnel_stream *streams,
     }
 
     rx->length = 0;
+    rx->active = false;
     rx->binary = false;
   }
 }
@@ -385,12 +471,23 @@ static int flush_tcp_queue(struct tunnel_stream *stream) {
       free(chunk);
     }
   }
+
+  // Apply the remote FIN only after all preceding DATA frames have reached
+  // the local TCP socket.
+  if (stream->remote_fin_received && !stream->remote_fin_applied) {
+    if (shutdown(stream->fd, SHUT_WR) < 0 && errno != ENOTCONN)
+      return -1;
+    stream->remote_fin_applied = true;
+  }
   return 0;
 }
 
 static int read_tcp_data(struct tunnel_stream *stream) {
   unsigned char buffer[TCP_BUFFER_SIZE];
   for (;;) {
+    if (stream->local_fin_sent)
+      return 0;
+
     // Leave room for one full packet before reading. This pauses the local
     // TCP side under WebSocket backpressure instead of overflowing its queue.
     if (ws_pending_bytes >
@@ -405,8 +502,10 @@ static int read_tcp_data(struct tunnel_stream *stream) {
       continue;
     }
     if (received == 0) {
-      errno = EPIPE;
-      return -1;
+      if (queue_ws_frame(DUMB_WS_FRAME_FIN, stream->id, NULL, 0) < 0)
+        return -1;
+      stream->local_fin_sent = true;
+      return 0;
     }
     if (errno == EINTR)
       continue;
@@ -441,9 +540,10 @@ static int tunnel_event_loop(CURL *curl) {
 
     for (size_t i = 0; i < stream_count; i++) {
       poll_fds[i + 1].fd = streams[i].fd;
-      if (ws_pending_bytes <=
-          MAX_PENDING_WEBSOCKET - (TCP_BUFFER_SIZE + 5))
-        poll_fds[i + 1].events |= POLLIN;
+      if (!streams[i].local_fin_sent &&
+          ws_pending_bytes <=
+              MAX_PENDING_WEBSOCKET - (TCP_BUFFER_SIZE + 5))
+        poll_fds[i + 1].events |= POLLIN | POLLRDHUP;
       if (streams[i].to_tcp_head != NULL)
         poll_fds[i + 1].events |= POLLOUT;
     }
@@ -483,12 +583,20 @@ static int tunnel_event_loop(CURL *curl) {
       if (index < 0)
         continue;
 
-      if (events & (POLLIN | POLLHUP)) {
+      if (events & (POLLIN | POLLHUP | POLLRDHUP)) {
+        if (streams[index].local_fin_sent) {
+          // Stop watching RDHUP after the read half has closed. A full HUP
+          // still means the socket cannot make further progress.
+          if (events & POLLHUP) {
+            queue_ws_frame(DUMB_WS_FRAME_CLOSE, streams[index].id, NULL, 0);
+            remove_stream(streams, &stream_count, (size_t)index);
+          }
+          continue;
+        }
+
         if (ws_pending_bytes >
             MAX_PENDING_WEBSOCKET - (TCP_BUFFER_SIZE + 5)) {
           if (events & POLLHUP) {
-            // The peer has already closed. Do not spin on a permanent HUP
-            // while waiting for the WebSocket queue to drain.
             queue_ws_frame(DUMB_WS_FRAME_CLOSE, streams[index].id, NULL, 0);
             remove_stream(streams, &stream_count, (size_t)index);
           }

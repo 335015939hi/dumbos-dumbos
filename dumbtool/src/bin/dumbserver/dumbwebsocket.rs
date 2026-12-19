@@ -14,9 +14,9 @@ use std::collections::HashMap;
 use std::sync::Arc;
 use std::sync::LazyLock;
 use std::sync::RwLock;
-use std::sync::atomic::{AtomicU32, Ordering};
+use std::sync::atomic::{AtomicU32, AtomicU64, Ordering};
 use std::time::{Duration, Instant};
-use tokio::io::{AsyncReadExt, AsyncWriteExt};
+use tokio::io::{AsyncRead, AsyncReadExt, AsyncWrite, AsyncWriteExt};
 use tokio::net::{TcpListener, TcpStream};
 use tokio::sync::{Mutex, mpsc, oneshot, watch};
 
@@ -25,18 +25,27 @@ const FRAME_DATA: u8 = 2;
 const FRAME_CLOSE: u8 = 3;
 const FRAME_OPEN_OK: u8 = 4;
 const FRAME_OPEN_ERR: u8 = 5;
+const FRAME_FIN: u8 = 6;
 
 static ACTIVE_CONNECTIONS: LazyLock<RwLock<HashMap<String, Arc<DumbConnection>>>> =
     LazyLock::new(|| RwLock::new(HashMap::new()));
 
+enum StreamMessage {
+    Data(Bytes),
+    Fin,
+}
+
 struct StreamEntry {
-    device_tx: mpsc::Sender<Bytes>,
+    device_tx: mpsc::Sender<StreamMessage>,
     open_tx: Option<oneshot::Sender<std::result::Result<(), String>>>,
+    device_fin: bool,
 }
 
 struct TcpForward {
+    generation: u64,
     port: u16,
     shutdown: watch::Sender<bool>,
+    stopped: oneshot::Receiver<()>,
 }
 
 pub struct DumbConnection {
@@ -45,6 +54,7 @@ pub struct DumbConnection {
     outbound: mpsc::Sender<Message>,
     streams: Mutex<HashMap<u32, StreamEntry>>,
     next_stream_id: AtomicU32,
+    next_forward_id: AtomicU64,
     tcp_forward: Mutex<Option<TcpForward>>,
 }
 
@@ -56,6 +66,7 @@ impl DumbConnection {
             outbound,
             streams: Mutex::new(HashMap::new()),
             next_stream_id: AtomicU32::new(1),
+            next_forward_id: AtomicU64::new(1),
             tcp_forward: Mutex::new(None),
         }
     }
@@ -79,6 +90,27 @@ impl DumbConnection {
             .context("WebSocket connection is no longer writable")
     }
 
+    async fn send_frame_while_active(
+        &self,
+        kind: u8,
+        stream_id: u32,
+        payload: &[u8],
+        shutdown: &mut watch::Receiver<bool>,
+        cancel: &mut watch::Receiver<bool>,
+    ) -> Result<()> {
+        tokio::select! {
+            result = self.send_frame(kind, stream_id, payload) => result,
+            changed = shutdown.changed() => {
+                let _ = changed;
+                Err(anyhow::anyhow!("TCP forward stopped"))
+            }
+            changed = cancel.changed() => {
+                let _ = changed;
+                Err(anyhow::anyhow!("TCP stream cancelled"))
+            }
+        }
+    }
+
     // Bind only when explicitly requested by dumbtool open-tcp.
     pub async fn open_tcp(self: &Arc<Self>) -> Result<u16> {
         let mut forward = self.tcp_forward.lock().await;
@@ -86,43 +118,62 @@ impl DumbConnection {
             return Ok(existing.port);
         }
 
-        // The port is selected by the OS and is reachable on the server's
-        // network interfaces. Restrict it with the host firewall as needed.
+        // This listener is intentionally reachable on the server's network
+        // interfaces so remote clients can use the forwarded port. Restrict
+        // access with the host firewall; the random port is not authentication.
         let listener = TcpListener::bind("0.0.0.0:0")
             .await
             .context("binding TCP forward listener")?;
         let port = listener.local_addr()?.port();
-        let (shutdown_tx, shutdown_rx) = watch::channel(false);
 
+        let mut generation = self.next_forward_id.fetch_add(1, Ordering::Relaxed);
+        if generation == 0 {
+            generation = self.next_forward_id.fetch_add(1, Ordering::Relaxed);
+        }
+
+        let (shutdown_tx, shutdown_rx) = watch::channel(false);
+        let (stopped_tx, stopped_rx) = oneshot::channel();
         let connection = Arc::clone(self);
         tokio::spawn(async move {
-            connection.accept_tcp(listener, shutdown_rx).await;
+            connection
+                .accept_tcp(listener, shutdown_rx, generation)
+                .await;
+            let _ = stopped_tx.send(());
         });
 
         *forward = Some(TcpForward {
+            generation,
             port,
             shutdown: shutdown_tx,
+            stopped: stopped_rx,
         });
         Ok(port)
     }
 
     pub async fn close_tcp(&self) -> Result<Option<u16>> {
-        let mut forward = self.tcp_forward.lock().await;
-        let Some(existing) = forward.take() else {
+        let existing = self.tcp_forward.lock().await.take();
+        let Some(existing) = existing else {
             return Ok(None);
         };
+
+        let port = existing.port;
         let _ = existing.shutdown.send(true);
-        Ok(Some(existing.port))
+        existing
+            .stopped
+            .await
+            .context("waiting for TCP forward listener to stop")?;
+        Ok(Some(port))
     }
 
     pub async fn tcp_port(&self) -> Option<u16> {
-        self.tcp_forward.lock().await.as_ref().map(|f| f.port)
+        self.tcp_forward.lock().await.as_ref().map(|forward| forward.port)
     }
 
     async fn accept_tcp(
         self: Arc<Self>,
         listener: TcpListener,
         mut shutdown: watch::Receiver<bool>,
+        generation: u64,
     ) {
         loop {
             tokio::select! {
@@ -152,10 +203,136 @@ impl DumbConnection {
             }
         }
 
-        // Also clear the published port if accept() fails unexpectedly.
-        // When close_tcp() initiated shutdown, its state has already been
-        // removed and this is a harmless no-op.
-        let _ = self.close_tcp().await;
+        // Only the task that published this listener may clear it. This
+        // prevents an old listener's cleanup from closing a newly opened one.
+        let mut forward = self.tcp_forward.lock().await;
+        if forward
+            .as_ref()
+            .is_some_and(|active| active.generation == generation)
+        {
+            let _ = forward.take();
+        }
+    }
+
+    async fn pump_tcp_to_device<R>(
+        &self,
+        reader: &mut R,
+        stream_id: u32,
+        mut shutdown: watch::Receiver<bool>,
+        mut cancel: watch::Receiver<bool>,
+        cancel_tx: watch::Sender<bool>,
+    ) -> Result<()>
+    where
+        R: AsyncRead + Unpin,
+    {
+        let result: Result<()> = async {
+            let mut buffer = vec![0u8; 16 * 1024];
+            loop {
+                let read_result = tokio::select! {
+                    result = reader.read(&mut buffer) => result,
+                    changed = shutdown.changed() => {
+                        let _ = changed;
+                        return Err(anyhow::anyhow!("TCP forward stopped"));
+                    }
+                    changed = cancel.changed() => {
+                        let _ = changed;
+                        return Err(anyhow::anyhow!("TCP stream cancelled"));
+                    }
+                };
+                let length = read_result?;
+                if length == 0 {
+                    self.send_frame_while_active(
+                        FRAME_FIN,
+                        stream_id,
+                        &[],
+                        &mut shutdown,
+                        &mut cancel,
+                    ).await?;
+                    return Ok(());
+                }
+
+                self.send_frame_while_active(
+                    FRAME_DATA,
+                    stream_id,
+                    &buffer[..length],
+                    &mut shutdown,
+                    &mut cancel,
+                ).await?;
+            }
+        }
+        .await;
+
+        if result.is_err() {
+            let _ = cancel_tx.send(true);
+        }
+        result
+    }
+
+    async fn pump_device_to_tcp<W>(
+        &self,
+        writer: &mut W,
+        mut device_rx: mpsc::Receiver<StreamMessage>,
+        mut shutdown: watch::Receiver<bool>,
+        mut cancel: watch::Receiver<bool>,
+        cancel_tx: watch::Sender<bool>,
+    ) -> Result<()>
+    where
+        W: AsyncWrite + Unpin,
+    {
+        let result: Result<()> = async {
+            loop {
+                let message = tokio::select! {
+                    message = device_rx.recv() => message,
+                    changed = shutdown.changed() => {
+                        let _ = changed;
+                        return Err(anyhow::anyhow!("TCP forward stopped"));
+                    }
+                    changed = cancel.changed() => {
+                        let _ = changed;
+                        return Err(anyhow::anyhow!("TCP stream cancelled"));
+                    }
+                };
+
+                match message {
+                    Some(StreamMessage::Data(data)) => {
+                        let write_result = tokio::select! {
+                            result = writer.write_all(&data) => result,
+                            changed = shutdown.changed() => {
+                                let _ = changed;
+                                return Err(anyhow::anyhow!("TCP forward stopped"));
+                            }
+                            changed = cancel.changed() => {
+                                let _ = changed;
+                                return Err(anyhow::anyhow!("TCP stream cancelled"));
+                            }
+                        };
+                        write_result?;
+                    }
+                    Some(StreamMessage::Fin) => {
+                        let shutdown_result = tokio::select! {
+                            result = writer.shutdown() => result,
+                            changed = shutdown.changed() => {
+                                let _ = changed;
+                                return Err(anyhow::anyhow!("TCP forward stopped"));
+                            }
+                            changed = cancel.changed() => {
+                                let _ = changed;
+                                return Err(anyhow::anyhow!("TCP stream cancelled"));
+                            }
+                        };
+                        shutdown_result?;
+                        return Ok(());
+                    }
+                    None => return Err(anyhow::anyhow!("device TCP stream closed")),
+                }
+            }
+        }
+        .await;
+
+        if result.is_err() {
+            let _ = cancel_tx.send(true);
+        }
+        result
     }
 
     async fn forward_tcp(
@@ -172,13 +349,14 @@ impl DumbConnection {
         if streams.len() >= 128 {
             return;
         }
-        let (device_tx, mut device_rx) = mpsc::channel::<Bytes>(32);
+        let (device_tx, device_rx) = mpsc::channel::<StreamMessage>(32);
         let (open_tx, open_rx) = oneshot::channel();
         streams.insert(
             stream_id,
             StreamEntry {
                 device_tx,
                 open_tx: Some(open_tx),
+                device_fin: false,
             },
         );
         drop(streams);
@@ -213,37 +391,31 @@ impl DumbConnection {
         }
 
         let (mut tcp_read, mut tcp_write) = stream.into_split();
-        let mut buffer = vec![0u8; 16 * 1024];
+        let (cancel_tx, cancel_rx) = watch::channel(false);
 
-        loop {
-            tokio::select! {
-                read_result = tcp_read.read(&mut buffer) => {
-                    match read_result {
-                        Ok(0) => break,
-                        Ok(length) => {
-                            if self.send_frame(FRAME_DATA, stream_id, &buffer[..length]).await.is_err() {
-                                break;
-                            }
-                        }
-                        Err(_) => break,
-                    }
-                }
-                data = device_rx.recv() => {
-                    match data {
-                        Some(data) => {
-                            if tcp_write.write_all(&data).await.is_err() {
-                                break;
-                            }
-                        }
-                        None => break,
-                    }
-                }
-                changed = shutdown.changed() => {
-                    if changed.is_err() || *shutdown.borrow() {
-                        break;
-                    }
-                }
-            }
+        let read_pump = self.pump_tcp_to_device(
+            &mut tcp_read,
+            stream_id,
+            shutdown.clone(),
+            cancel_rx.clone(),
+            cancel_tx.clone(),
+        );
+        let write_pump = self.pump_device_to_tcp(
+            &mut tcp_write,
+            device_rx,
+            shutdown.clone(),
+            cancel_rx,
+            cancel_tx.clone(),
+        );
+
+        let (read_result, write_result) = tokio::join!(read_pump, write_pump);
+        let _ = cancel_tx.send(true);
+
+        if let Err(error) = read_result {
+            Event::error(&"forwarding TCP data to device".into(), &error.to_string()).dispatch();
+        }
+        if let Err(error) = write_result {
+            Event::error(&"forwarding device data to TCP".into(), &error.to_string()).dispatch();
         }
 
         let _ = self.send_frame(FRAME_CLOSE, stream_id, &[]).await;
@@ -266,6 +438,11 @@ impl DumbConnection {
         }
     }
 
+    async fn close_device_stream(&self, stream_id: u32) {
+        self.streams.lock().await.remove(&stream_id);
+        let _ = self.send_frame(FRAME_CLOSE, stream_id, &[]).await;
+    }
+
     async fn handle_device_frame(&self, data: Bytes) {
         if data.len() < 5 {
             return;
@@ -280,20 +457,46 @@ impl DumbConnection {
                 self.set_open_result(stream_id, Err(reason)).await;
             }
             FRAME_DATA => {
-                let sender = self
-                    .streams
-                    .lock()
-                    .await
-                    .get(&stream_id)
-                    .map(|entry| entry.device_tx.clone());
+                let (sender, after_fin) = {
+                    let streams = self.streams.lock().await;
+                    match streams.get(&stream_id) {
+                        Some(entry) if entry.device_fin => (None, true),
+                        Some(entry) => (Some(entry.device_tx.clone()), false),
+                        None => (None, false),
+                    }
+                };
+
+                if after_fin {
+                    self.close_device_stream(stream_id).await;
+                } else if let Some(sender) = sender {
+                    // Keep the WebSocket reader nonblocking for other streams.
+                    // A full per-stream queue closes only the affected stream.
+                    if sender.try_send(StreamMessage::Data(data.slice(5..))).is_err() {
+                        self.close_device_stream(stream_id).await;
+                    }
+                }
+            }
+            FRAME_FIN => {
+                if !data[5..].is_empty() {
+                    self.close_device_stream(stream_id).await;
+                    return;
+                }
+
+                let sender = {
+                    let mut streams = self.streams.lock().await;
+                    streams.get_mut(&stream_id).and_then(|entry| {
+                        if entry.device_fin {
+                            None
+                        } else {
+                            entry.device_fin = true;
+                            Some(entry.device_tx.clone())
+                        }
+                    })
+                };
+
                 if let Some(sender) = sender {
-                    // Do not let one blocked local TCP peer stall the
-                    // WebSocket reader and every other multiplexed stream.
-                    // The per-stream queue is bounded; close only the stream
-                    // that exceeds it.
-                    if sender.try_send(data.slice(5..)).is_err() {
-                        self.streams.lock().await.remove(&stream_id);
-                        let _ = self.send_frame(FRAME_CLOSE, stream_id, &[]).await;
+                    if sender.try_send(StreamMessage::Fin).is_err() {
+                        self.close_device_stream(stream_id).await;
                     }
                 }
             }
