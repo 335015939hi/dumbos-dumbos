@@ -636,7 +636,16 @@ async fn handler(socket: WebSocket, username: String) {
             incoming = stream.next() => {
                 match incoming {
                     Some(Ok(Message::Binary(data))) => {
-                        connection.handle_device_frame(data).await;
+                        tokio::select! {
+                            _ = connection.handle_device_frame(data) => {}
+                            _ = &mut pong_deadline => {
+                                Event::error(
+                                    &"WebSocket heartbeat".into(),
+                                    &"client failed to respond to Ping within 60 seconds".into(),
+                                ).dispatch();
+                                break;
+                            }
+                        }
                     }
                     Some(Ok(Message::Ping(payload))) => {
                         let send_result = tokio::select! {
@@ -674,7 +683,17 @@ async fn handler(socket: WebSocket, username: String) {
                 match outgoing {
                     Some(message) => {
                         let closing = matches!(message, Message::Close(_));
-                        if sink.send(message).await.is_err() || closing {
+                        let send_result = tokio::select! {
+                            result = sink.send(message) => result,
+                            _ = &mut pong_deadline => {
+                                Event::error(
+                                    &"WebSocket heartbeat".into(),
+                                    &"client failed to respond to Ping within 60 seconds".into(),
+                                ).dispatch();
+                                break;
+                            }
+                        };
+                        if send_result.is_err() || closing {
                             break;
                         }
                     }
