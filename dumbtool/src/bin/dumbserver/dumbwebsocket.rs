@@ -175,6 +175,8 @@ impl DumbConnection {
         mut shutdown: watch::Receiver<bool>,
         generation: u64,
     ) {
+        let mut streams = tokio::task::JoinSet::new();
+
         loop {
             tokio::select! {
                 changed = shutdown.changed() => {
@@ -187,7 +189,7 @@ impl DumbConnection {
                         Ok((stream, _peer)) => {
                             let connection = Arc::clone(&self);
                             let stream_shutdown = shutdown.clone();
-                            tokio::spawn(async move {
+                            streams.spawn(async move {
                                 connection.forward_tcp(stream, stream_shutdown).await;
                             });
                         }
@@ -200,17 +202,40 @@ impl DumbConnection {
                         }
                     }
                 }
+                joined = streams.join_next(), if !streams.is_empty() => {
+                    if let Some(Err(error)) = joined {
+                        Event::error(
+                            &"forwarded TCP stream task".into(),
+                            &error.to_string(),
+                        ).dispatch();
+                    }
+                }
             }
         }
 
-        // Only the task that published this listener may clear it. This
-        // prevents an old listener's cleanup from closing a newly opened one.
+        drop(listener);
+
+        // Only the task that published this listener may clear it. On an
+        // unexpected accept failure this also drops its shutdown sender,
+        // cancelling every stream task still owned by this listener.
         let mut forward = self.tcp_forward.lock().await;
         if forward
             .as_ref()
             .is_some_and(|active| active.generation == generation)
         {
             let _ = forward.take();
+        }
+        drop(forward);
+
+        // close_tcp() does not report success until both the listener and all
+        // streams accepted by it have stopped.
+        while let Some(result) = streams.join_next().await {
+            if let Err(error) = result {
+                Event::error(
+                    &"forwarded TCP stream task".into(),
+                    &error.to_string(),
+                ).dispatch();
+            }
         }
     }
 
