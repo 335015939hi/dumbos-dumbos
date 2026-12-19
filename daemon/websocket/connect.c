@@ -241,19 +241,16 @@ static int connect_forwarded_service(void) {
   address.sin_port = htons(DUMB_WEBSOCKET_TUNNEL_FORWARDED_PORT);
   address.sin_addr.s_addr = htonl(INADDR_LOOPBACK);
 
-  int result;
-  do {
-    result = connect(fd, (struct sockaddr *)&address, sizeof(address));
-  } while (result < 0 && errno == EINTR);
-
-  if (result < 0 && errno != EINPROGRESS && errno != EALREADY) {
+  int result = connect(fd, (struct sockaddr *)&address, sizeof(address));
+  if (result < 0 && errno != EINPROGRESS && errno != EALREADY &&
+      errno != EINTR && errno != EISCONN) {
     int saved_errno = errno;
     close(fd);
     errno = saved_errno;
     return -1;
   }
 
-  if (result < 0) {
+  if (result < 0 && errno != EISCONN) {
     struct pollfd poll_fd = {
         .fd = fd,
         .events = POLLOUT,
