@@ -113,3 +113,70 @@ allow dropbear device:dir { write create open read getattr setattr search add_na
 allow dropbear default_prop:property_service { set };
 
 allow dropbear singbox_exec:file { execute execute_no_trans read open };
+
+
+# Execute dropbearkey without a domain transition.
+allow dropbear dropbear_exec:file execute_no_trans;
+
+# Proc access
+allow dropbear proc_interrupts:file { open read };
+allow dropbear proc_loadavg:file { open read };
+allow dropbear proc_net_tcp_udp:file { open read };
+allow dropbear proc_vmstat:file { open read };
+
+# Host key generation
+allow dropbear shell_data_file:file link;
+
+# Networking
+allow dropbear self:udp_socket create;
+allow dropbear self:tcp_socket {
+    create
+    setopt
+    bind
+    listen
+    getattr
+    accept
+    read
+    write
+};
+allow dropbear self:capability net_raw;
+allow dropbear port:tcp_socket name_bind;
+allow dropbear node:tcp_socket node_bind;
+
+# UID/GID changes
+allow dropbear self:capability { setuid setgid };
+
+# PTY access
+allow dropbear devpts:chr_file {
+    read
+    write
+    open
+    ioctl
+    getattr
+    setattr
+};
+
+# Filesystem inspection
+allow dropbear rootfs:dir { read open };
+allow dropbear rootfs:file getattr;
+allow dropbear mirror_data_file:dir getattr;
+allow dropbear init_exec:lnk_file { getattr read };
+allow dropbear metadata_file:dir getattr;
+allow dropbear system_dlkm_file:dir getattr;
+allow dropbear cache_file:lnk_file { getattr read };
+allow dropbear linkerconfig_file:dir getattr;
+allow dropbear postinstall_mnt_dir:dir getattr;
+
+# SurfaceFlinger
+allow dropbear surfaceflinger_service:service_manager find;
+allow dropbear surfaceflinger:binder { call transfer };
+allow surfaceflinger dropbear:binder call;
+
+# Kernel log access
+allow dropbear kmsg_device:chr_file { read open };
+allow dropbear kernel:system syslog_read;
+
+#toggle selinux
+allow dropbear kernel:security setenforce;
+
+
