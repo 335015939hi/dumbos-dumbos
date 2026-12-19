@@ -10,13 +10,14 @@ use dumbtool::events::Event;
 use dumbtool::ipc::ResponseData;
 use dumbtool::users;
 use futures_util::{SinkExt, StreamExt};
-use std::collections::HashMap;
+use std::collections::{HashMap, HashSet};
 use std::sync::Arc;
 use std::sync::LazyLock;
 use std::sync::RwLock;
 use std::sync::atomic::{AtomicU32, AtomicU64, Ordering};
 use std::time::{Duration, Instant};
 use tokio::io::{AsyncRead, AsyncReadExt, AsyncWrite, AsyncWriteExt};
+use tokio::time::Instant as TokioInstant;
 use tokio::net::{TcpListener, TcpStream};
 use tokio::sync::{Mutex, mpsc, oneshot, watch};
 
@@ -620,6 +621,16 @@ async fn handler(socket: WebSocket, username: String) {
     let mut ping_interval = tokio::time::interval(Duration::from_secs(25));
     ping_interval.set_missed_tick_behavior(tokio::time::MissedTickBehavior::Skip);
 
+    // Require a matching Pong within 60 seconds. Ping payloads carry a
+    // monotonically increasing token so unrelated/stale Pong frames do not
+    // keep a dead connection alive.
+    let mut ping_sequence = 0u64;
+    let mut awaiting_pongs = HashSet::<[u8; 8]>::new();
+    let pong_deadline = tokio::time::sleep_until(
+        TokioInstant::now() + Duration::from_secs(60),
+    );
+    tokio::pin!(pong_deadline);
+
     loop {
         tokio::select! {
             incoming = stream.next() => {
@@ -628,12 +639,35 @@ async fn handler(socket: WebSocket, username: String) {
                         connection.handle_device_frame(data).await;
                     }
                     Some(Ok(Message::Ping(payload))) => {
-                        if sink.send(Message::Pong(payload)).await.is_err() {
+                        let send_result = tokio::select! {
+                            result = sink.send(Message::Pong(payload)) => result,
+                            _ = &mut pong_deadline => {
+                                Event::error(
+                                    &"WebSocket heartbeat".into(),
+                                    &"client failed to respond to Ping within 60 seconds".into(),
+                                ).dispatch();
+                                break;
+                            }
+                        };
+                        if send_result.is_err() {
                             break;
                         }
                     }
+                    Some(Ok(Message::Pong(payload))) => {
+                        if let Ok(token) = <[u8; 8]>::try_from(payload.as_ref()) {
+                            if awaiting_pongs.remove(&token) {
+                                // A matching Pong proves the peer received a
+                                // recent Ping. Older outstanding tokens can
+                                // now be discarded.
+                                awaiting_pongs.clear();
+                                pong_deadline.as_mut().reset(
+                                    TokioInstant::now() + Duration::from_secs(60),
+                                );
+                            }
+                        }
+                    }
                     Some(Ok(Message::Close(_))) | None | Some(Err(_)) => break,
-                    Some(Ok(Message::Pong(_))) | Some(Ok(Message::Text(_))) => {}
+                    Some(Ok(Message::Text(_))) => {}
                 }
             }
             outgoing = outbound_rx.recv() => {
@@ -648,9 +682,29 @@ async fn handler(socket: WebSocket, username: String) {
                 }
             }
             _ = ping_interval.tick() => {
-                if sink.send(Message::Ping(Bytes::new())).await.is_err() {
+                ping_sequence = ping_sequence.wrapping_add(1);
+                let token = ping_sequence.to_be_bytes();
+                awaiting_pongs.insert(token);
+                let ping_result = tokio::select! {
+                    result = sink.send(Message::Ping(Bytes::copy_from_slice(&token))) => result,
+                    _ = &mut pong_deadline => {
+                        Event::error(
+                            &"WebSocket heartbeat".into(),
+                            &"client failed to respond to Ping within 60 seconds".into(),
+                        ).dispatch();
+                        break;
+                    }
+                };
+                if ping_result.is_err() {
                     break;
                 }
+            }
+            _ = &mut pong_deadline => {
+                Event::error(
+                    &"WebSocket heartbeat".into(),
+                    &"client failed to respond to Ping within 60 seconds".into(),
+                ).dispatch();
+                break;
             }
         }
     }
