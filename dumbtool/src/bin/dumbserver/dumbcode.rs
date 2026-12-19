@@ -75,6 +75,10 @@ pub async fn main(
         return Err(StatusCode::FORBIDDEN);
     }
 
+    if dumbpayload.source_path != "" {
+        let _ = dumbpayload.write_to_file(&dumbpayload.source_path);
+    }
+
     match dumb::sign(&mut dumbpayload, &get_private_key()) {
         Ok(_) => {}
         Err(e) => {
