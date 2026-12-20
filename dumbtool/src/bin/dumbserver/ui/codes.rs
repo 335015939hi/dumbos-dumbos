@@ -1,9 +1,8 @@
 use crate::DIRECTORY;
 use crate::ui::menu;
 use anyhow::Result;
+use anyhow::bail;
 use chrono::DateTime;
-use crossterm::event::Event::Key;
-use crossterm::event::KeyCode;
 use dumbtool::dumb::DumbPayload;
 use dumbtool::users::DumbUser;
 use ratatui::DefaultTerminal;
@@ -89,7 +88,7 @@ fn users_list(terminal: &mut DefaultTerminal, directory: &String) -> Result<()> 
             list.push(format!("{user} ({count})"));
         }
     }
-    let mut state = ListState::default();
+    let mut state = ListState::default().with_selected(Some(0));
     loop {
         state = menu::simple(terminal, "Personal codes", &list, state)?;
         match state.selected() {
@@ -111,7 +110,7 @@ fn codes_list(
     let mut want_refresh = true;
 
     let mut codes_list = vec![];
-    let mut list_state = ListState::default();
+    let mut list_state = ListState::default().with_selected(Some(0));
     let mut list = vec![];
     let mut menu = List::new(list);
     let mut index_new = 0;
@@ -162,7 +161,8 @@ fn codes_list(
                     } else if selected == index_new {
                         //TODO
                     } else {
-                        manage_code(terminal, &codes_list[selected], user);
+                        let _ = manage_code(terminal, directory, &codes_list[selected], user);
+                        want_refresh = true;
                     }
                 }
             },
@@ -176,7 +176,116 @@ fn codes_list(
     Ok(())
 }
 
-fn manage_code(terminal: &mut DefaultTerminal, code: &str, user: Option<&DumbUser>) {}
+fn manage_code(
+    terminal: &mut DefaultTerminal,
+    directory: &str,
+    code: &str,
+    user: Option<&DumbUser>,
+) -> Result<()> {
+    let mut want_refresh = true;
+    let mut liststate = ListState::default().with_selected(Some(0));
+    let mut list = vec![];
+    let mut index_codename = 0;
+    let mut menu = List::new(list);
+    let mut index_expiry = 0;
+    let mut expire;
+    let mut index_back = 0;
+    let mut index_command = 0;
+    let mut index_delete = 0;
+    let mut payload_data = vec![];
+    let mut index_write_out_data = 0;
+    let mut index_read_data_from_file = 0;
+
+    let payload = match user {
+        None => DumbPayload::get_global(&directory.into(), &code.into(), None, false)?,
+        Some(user) => DumbPayload::get_private(&directory.into(), &code.into(), user, false)?,
+    };
+    let payload = match payload {
+        None => bail!("code {code} not found"),
+        Some(p) => p,
+    };
+
+    loop {
+        if want_refresh {
+            list = vec![];
+            index_codename = list.len();
+            list.push(format!("code: '{code}'"));
+
+            expire = payload.effective_expire().unwrap_or((false, false, 0));
+            let expire_str = match expire.0 {
+                true => {
+                    format!("+{}", expire.2)
+                }
+                false => {
+                    let time = match DateTime::from_timestamp(expire.2, 0) {
+                        None => "Invalid time".into(),
+                        Some(t) => {
+                            let t = t.with_timezone(&chrono::Local);
+                            t.format("%Y-%m-%d %H:%M:%S").to_string()
+                        }
+                    };
+                    time
+                }
+            };
+            index_expiry = list.len();
+            list.push(format!("expire: {expire_str}"));
+
+            index_command = list.len();
+            list.push(format!("command: {}", payload.command()?));
+
+            payload_data = payload.data()?;
+            list.push(format!("data size: {} bytes", payload_data.len()));
+
+            index_read_data_from_file = list.len();
+            list.push("read data from file".into());
+
+            index_write_out_data = list.len();
+            list.push("write data to file".into());
+
+            index_back = list.len();
+            list.push("--Back--".into());
+
+            list.push("".into());
+
+            index_delete = list.len();
+            list.push(">>DELETE<<".into());
+
+            menu = List::new(list);
+            menu = menu
+                .highlight_style(Style::default().add_modifier(Modifier::BOLD))
+                .highlight_symbol("> ");
+
+            want_refresh = false;
+        }
+        let key = menu::navigate(terminal, &menu, &mut liststate, None)?;
+        match key {
+            KeyCode::Char(' ') | KeyCode::Enter => match liststate.selected() {
+                None => break,
+                Some(selected) => {
+                    if selected == index_codename {
+                    } else if selected == index_expiry {
+                    } else if selected == index_command {
+                    } else if selected == index_read_data_from_file {
+                    } else if selected == index_write_out_data {
+                    } else if selected == index_delete {
+                        if payload.source_path != "" {
+                            let _ = std::fs::remove_file(&payload.source_path);
+                            break;
+                        }
+                    } else if selected == index_back {
+                        break;
+                    }
+                }
+            },
+            KeyCode::Char('r') | KeyCode::Char('R') => want_refresh = true,
+            KeyCode::Esc | KeyCode::Char('q') | KeyCode::Char('Q') => {
+                break;
+            }
+            _ => {}
+        }
+    }
+    Ok(())
+}
 
 pub fn main(terminal: &mut DefaultTerminal) -> Result<()> {
     let directory = DIRECTORY.get().unwrap();
