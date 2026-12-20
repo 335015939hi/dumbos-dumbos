@@ -198,6 +198,7 @@ fn manage_code(
     let mut payload_data = vec![];
     let mut index_write_out_data = 0;
     let mut index_read_data_from_file = 0;
+    let mut index_qrcode = 0;
 
     let payload = match user {
         None => DumbPayload::get_global(&directory.into(), &code.into(), None, false)?,
@@ -240,10 +241,13 @@ fn manage_code(
             list.push(format!("data size: {} bytes", payload_data.len()));
 
             index_read_data_from_file = list.len();
-            list.push("read data from file".into());
+            list.push("  read data from file".into());
 
             index_write_out_data = list.len();
-            list.push("write data to file".into());
+            list.push("  write data to file".into());
+
+            index_qrcode = list.len();
+            list.push("Show QR code".into());
 
             index_back = list.len();
             list.push("--Back--".into());
@@ -306,6 +310,10 @@ fn manage_code(
                     } else if selected == index_command {
                     } else if selected == index_read_data_from_file {
                     } else if selected == index_write_out_data {
+                    } else if selected == index_qrcode {
+                        let mut command = std::process::Command::new("qrencode");
+                        command.arg("-t").arg("UTF8").arg("-o").arg("-").arg(code);
+                        crate::ui::main::pause_and_run_cmd(terminal, &mut command, true)?;
                     } else if selected == index_delete {
                         if payload.source_path != "" {
                             let _ = std::fs::remove_file(&payload.source_path);
