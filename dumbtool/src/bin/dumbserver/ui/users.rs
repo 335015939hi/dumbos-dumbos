@@ -150,54 +150,79 @@ fn user_details_dialog_uploaded_files(
 }
 
 fn user_details_dialog(terminal: &mut DefaultTerminal, user: &DumbUser) -> Result<()> {
-    let mut fields: Vec<String> = vec![];
-    fields.push(format!("User:{}", user.name()));
-    fields.push(format!("Name:{}", user.fancyname()));
+    let mut want_refresh = true;
 
+    let mut fields = vec![];
+    let mut menu = List::new(Vec::<String>::new());
     let mut uploaded_filelist_error = false;
-    let uploaded_filelist = match user.uploaded_data_files() {
-        Ok(v) => v,
-        Err(e) => {
-            events::Event::error(
-                &format!("retrieving upload filelist for user {}", user.name()),
-                &format!("{e}"),
-            )
-            .dispatch();
-            uploaded_filelist_error = true;
-            vec!["Error getting list".into()]
-        }
-    };
+    let mut uploaded_filelist = vec![];
+    let mut index_uploaded_files = 0;
+    let mut index_show_qrcode = 0;
+    let mut index_back = 0;
 
-    let index_uploaded_files = fields.len();
-    if uploaded_filelist_error {
-        fields.push("Uploaded files reading error".into());
-    } else {
-        fields.push(format!("Uploaded files ({})", uploaded_filelist.len()));
-    }
-    let index_show_qrcode = fields.len();
-    fields.push("Show QR code".into());
-
-    let index_back = fields.len();
-    fields.push("--Back--".into());
-
-    let mut liststate = ListState::default();
+    let mut liststate = ListState::default().with_selected(Some(0));
     loop {
-        liststate = menu::simple(terminal, "user", &fields, liststate)?;
-        match liststate.selected() {
-            None => break,
-            Some(selected) => {
-                if selected == index_back {
-                    break;
-                } else if selected == index_uploaded_files && !uploaded_filelist_error {
-                    user_details_dialog_uploaded_files(
-                        terminal,
-                        &uploaded_filelist,
-                        user.fancyname(),
-                    )?;
-                } else if selected == index_show_qrcode {
-                    show_user_qr_code(terminal, user)?;
+        if want_refresh {
+            fields = vec![];
+            fields.push(format!("User:{}", user.name()));
+            fields.push(format!("Name:{}", user.fancyname()));
+
+            uploaded_filelist_error = false;
+            uploaded_filelist = match user.uploaded_data_files() {
+                Ok(v) => v,
+                Err(e) => {
+                    events::Event::error(
+                        &format!("retrieving upload filelist for user {}", user.name()),
+                        &format!("{e}"),
+                    )
+                    .dispatch();
+                    uploaded_filelist_error = true;
+                    vec!["Error getting list".into()]
                 }
+            };
+
+            index_uploaded_files = fields.len();
+            if uploaded_filelist_error {
+                fields.push("Uploaded files reading error".into());
+            } else {
+                fields.push(format!("Uploaded files ({})", uploaded_filelist.len()));
             }
+            index_show_qrcode = fields.len();
+            fields.push("Show QR code".into());
+
+            index_back = fields.len();
+            fields.push("--Back--".into());
+
+            menu = List::new(fields);
+            menu = menu
+                .highlight_style(Style::default().add_modifier(Modifier::BOLD))
+                .highlight_symbol("> ");
+
+            want_refresh = false;
+        }
+
+        let key = menu::navigate(terminal, &menu, &mut liststate, None)?;
+        match key {
+            KeyCode::Char('r') | KeyCode::Char('R') => want_refresh = true,
+            KeyCode::Esc | KeyCode::Char('q') | KeyCode::Char('Q') => break,
+
+            KeyCode::Char(' ') | KeyCode::Enter => match liststate.selected() {
+                None => break,
+                Some(selected) => {
+                    if selected == index_back {
+                        break;
+                    } else if selected == index_uploaded_files && !uploaded_filelist_error {
+                        user_details_dialog_uploaded_files(
+                            terminal,
+                            &uploaded_filelist,
+                            user.fancyname(),
+                        )?;
+                    } else if selected == index_show_qrcode {
+                        show_user_qr_code(terminal, user)?;
+                    }
+                }
+            },
+            _ => {}
         }
     }
     Ok(())
