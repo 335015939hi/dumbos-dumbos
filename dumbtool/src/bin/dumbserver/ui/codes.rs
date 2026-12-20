@@ -275,14 +275,30 @@ fn manage_code(
                                     Some(u) => u.name(),
                                 };
                                 //TODO error handling
-                                let new_path = create_code_filename(
-                                    &directory.into(),
-                                    user,
-                                    &new_name.into(),
-                                )?;
-                                payload.write_to_file(&new_path);
-                                let _ = std::fs::remove_file(&payload.source_path);
-                                break;
+                                let new_path =
+                                    create_code_filename(&directory.into(), user, &new_name.into());
+                                match new_path {
+                                    Ok(new_path) => match payload.write_to_file(&new_path) {
+                                        Err(e) => {
+                                            //failed to write to file
+                                            let _ = dialog::error(terminal, &e.into());
+                                        }
+                                        Ok(_) => {
+                                            match std::fs::remove_file(&payload.source_path) {
+                                                Err(e) => {
+                                                    //failed to delete old file
+                                                    let _ = dialog::error(terminal, &e.into());
+                                                }
+                                                Ok(_) => {}
+                                            }
+                                            break;
+                                        }
+                                    },
+                                    Err(e) => {
+                                        // bad new path
+                                        let _ = dialog::error(terminal, &e.into());
+                                    }
+                                }
                             }
                             None => {}
                         }
