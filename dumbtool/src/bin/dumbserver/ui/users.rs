@@ -281,7 +281,12 @@ pub fn main(terminal: &mut DefaultTerminal) -> Result<()> {
         let users = DumbUser::get_all(directory)?;
         let mut usermenu: Vec<ListItem> = vec![];
         for user in &users {
-            usermenu.push(ListItem::new(format!("{user}")));
+            let connection = get_connection(user.name());
+            let connection_str = match &connection {
+                Err(_) => "disconnected",
+                Ok(_) => "connected",
+            };
+            usermenu.push(ListItem::new(format!("{user} {connection_str}")));
         }
         let new_user_index = usermenu.len();
         usermenu.push(ListItem::new("--Create new user--"));
