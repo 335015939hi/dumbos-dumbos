@@ -1,6 +1,9 @@
+use crate::dumbwebsocket::DumbConnection;
+use crate::dumbwebsocket::get_connection;
 use crate::ui::dialog;
 use crate::ui::menu;
 use anyhow::Result;
+use anyhow::anyhow;
 use anyhow::bail;
 use crossterm::event::KeyCode;
 use dumbtool::events;
@@ -16,6 +19,7 @@ use ratatui::widgets::ListItem;
 use ratatui::widgets::ListState;
 use std::ffi::OsString;
 use std::fs;
+use std::sync::Arc;
 
 fn new_user_dialog(terminal: &mut DefaultTerminal, directory: &String) -> Result<()> {
     let mut fields: Vec<String> = vec![];
@@ -157,8 +161,11 @@ fn user_details_dialog(terminal: &mut DefaultTerminal, user: &DumbUser) -> Resul
     let mut uploaded_filelist_error = false;
     let mut uploaded_filelist = vec![];
     let mut index_uploaded_files = 0;
+    let mut index_websocket = 0;
     let mut index_show_qrcode = 0;
     let mut index_back = 0;
+    let runtime = tokio::runtime::Runtime::new()?;
+    let mut connection: Result<Arc<DumbConnection>> = Err(anyhow!(""));
 
     let mut liststate = ListState::default().with_selected(Some(0));
     loop {
@@ -187,6 +194,21 @@ fn user_details_dialog(terminal: &mut DefaultTerminal, user: &DumbUser) -> Resul
             } else {
                 fields.push(format!("Uploaded files ({})", uploaded_filelist.len()));
             }
+
+            index_websocket = fields.len();
+            connection = get_connection(user.name());
+            let connection_str = match &connection {
+                Err(e) => format!("{e}"),
+                Ok(c) => {
+                    let port = runtime.block_on(c.tcp_port());
+                    match port {
+                        Some(port) => format!("Connection open on port {port}"),
+                        None => format!("Connected"),
+                    }
+                }
+            };
+            fields.push(connection_str);
+
             index_show_qrcode = fields.len();
             fields.push("Show QR code".into());
 
@@ -219,6 +241,22 @@ fn user_details_dialog(terminal: &mut DefaultTerminal, user: &DumbUser) -> Resul
                         )?;
                     } else if selected == index_show_qrcode {
                         show_user_qr_code(terminal, user)?;
+                    } else if selected == index_websocket {
+                        match &connection {
+                            Ok(connection) => {
+                                let port = runtime.block_on(connection.tcp_port());
+                                match port {
+                                    Some(_) => {
+                                        let _ = runtime.block_on(connection.close_tcp());
+                                    }
+                                    None => {
+                                        let _ = runtime.block_on(connection.open_tcp());
+                                    }
+                                }
+                                want_refresh = true;
+                            }
+                            Err(_) => {}
+                        }
                     }
                 }
             },

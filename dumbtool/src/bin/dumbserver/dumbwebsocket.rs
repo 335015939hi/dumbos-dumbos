@@ -538,7 +538,7 @@ fn connection_snapshot() -> Result<Vec<Arc<DumbConnection>>> {
     Ok(connections.values().cloned().collect())
 }
 
-fn get_connection(user: &str) -> Result<Arc<DumbConnection>> {
+pub fn get_connection(user: &str) -> Result<Arc<DumbConnection>> {
     ACTIVE_CONNECTIONS
         .read()
         .map_err(|_| anyhow::anyhow!("ACTIVE_CONNECTIONS lock poisoned"))?
