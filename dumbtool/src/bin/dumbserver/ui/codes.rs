@@ -13,15 +13,81 @@ use ratatui::style::Style;
 use ratatui::widgets::List;
 use ratatui::widgets::ListItem;
 use ratatui::widgets::ListState;
+use std::time::SystemTime;
+use std::time::UNIX_EPOCH;
+
+fn print_payload(directory: &str, user: Option<&DumbUser>, code: &str) -> ListItem<'static> {
+    let payload = match user {
+        None => DumbPayload::get_global(&directory.into(), &code.into(), None, false),
+        Some(user) => DumbPayload::get_private(&directory.into(), &code.into(), user, false),
+    };
+    let item = match payload {
+        Ok(payload) => match payload {
+            Some(payload) => {
+                let expire = payload.effective_expire().unwrap_or((false, false, 0));
+                let mut color = match expire.0 {
+                    true => Color::Cyan,
+                    false => {
+                        if expire.2
+                            > (SystemTime::now()
+                                .duration_since(UNIX_EPOCH)
+                                .expect("Time went backwards")
+                                .as_secs() as i64)
+                        {
+                            Color::Green
+                        } else {
+                            Color::Yellow
+                        }
+                    }
+                };
+                let payload_type = match payload.command() {
+                    Ok(t) => {
+                        if t == "" {
+                            "no cmd".into()
+                        } else {
+                            t
+                        }
+                    }
+                    Err(e) => {
+                        color = Color::Red;
+                        format!("Can't read command:{e}")
+                    }
+                };
+                let expire = match expire.0 {
+                    true => {
+                        format!("+{}", expire.2)
+                    }
+                    false => {
+                        let time = match DateTime::from_timestamp(expire.2, 0) {
+                            None => "Invalid time".into(),
+                            Some(t) => {
+                                let t = t.with_timezone(&chrono::Local);
+                                t.format("%Y-%m-%d %H:%M:%S").to_string()
+                            }
+                        };
+                        time
+                    }
+                };
+                ListItem::new(format!("{code} ({payload_type}) expire={expire}"))
+                    .style(Style::default().fg(color))
+            }
+            None => ListItem::new(format!("{code}: Error retrieving (Not found)"))
+                .style(Style::default().fg(Color::Red)),
+        },
+        Err(e) => ListItem::new(format!("{code}: Error retrieving ({e})"))
+            .style(Style::default().fg(Color::Red)),
+    };
+    return item;
+}
 
 fn users_list(terminal: &mut DefaultTerminal, directory: &String) -> Result<()> {
     let user_list = DumbUser::get_all(directory).unwrap_or(vec![]);
     let mut list: Vec<String> = vec![];
     for user in user_list {
         let count = DumbPayload::list_private(&user).unwrap_or(vec![]).len();
-        if count > 0 {
-            list.push(format!("{user} ({count})"));
-        }
+        //if count > 0 {
+        list.push(format!("{user} ({count})"));
+        //}
     }
     let mut state = ListState::default();
     menu::simple(terminal, "Personal codes", &list, state)?;
@@ -41,56 +107,7 @@ fn codes_list(
     let mut list: Vec<ListItem> = vec![];
 
     for code in codes_list {
-        let payload = match user {
-            None => DumbPayload::get_global(directory, &code, None, false),
-            Some(user) => DumbPayload::get_private(directory, &code, user, false),
-        };
-        let item = match payload {
-            Ok(payload) => match payload {
-                Some(payload) => {
-                    let expire = payload.effective_expire().unwrap_or((false, false, 0));
-                    let mut color = match expire.0 {
-                        true => Color::Cyan,
-                        false => Color::Green,
-                    };
-                    let payload_type = match payload.command() {
-                        Ok(t) => {
-                            if t == "" {
-                                "(Empty)".into()
-                            } else {
-                                t
-                            }
-                        }
-                        Err(e) => {
-                            color = Color::Red;
-                            format!("Can't read command:{e}")
-                        }
-                    };
-                    let expire = match expire.0 {
-                        true => {
-                            format!("+{}", expire.2)
-                        }
-                        false => {
-                            let time = match DateTime::from_timestamp(expire.2, 0) {
-                                None => "Invalid time".into(),
-                                Some(t) => {
-                                    let t = t.with_timezone(&chrono::Local);
-                                    t.format("%Y-%m-%d %H:%M:%S").to_string()
-                                }
-                            };
-                            time
-                        }
-                    };
-                    ListItem::new(format!("{code} {payload_type} expires {expire}"))
-                        .style(Style::default().fg(color))
-                }
-                None => ListItem::new(format!("{code}: Error retrieving (Not found)"))
-                    .style(Style::default().fg(Color::Red)),
-            },
-            Err(e) => ListItem::new(format!("{code}: Error retrieving ({e})"))
-                .style(Style::default().fg(Color::Red)),
-        };
-        list.push(item);
+        list.push(print_payload(directory, user, &code));
     }
 
     let index_private = match user {
