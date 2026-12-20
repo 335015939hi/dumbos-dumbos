@@ -166,7 +166,11 @@ impl DumbConnection {
     }
 
     pub async fn tcp_port(&self) -> Option<u16> {
-        self.tcp_forward.lock().await.as_ref().map(|forward| forward.port)
+        self.tcp_forward
+            .lock()
+            .await
+            .as_ref()
+            .map(|forward| forward.port)
     }
 
     async fn accept_tcp(
@@ -231,10 +235,7 @@ impl DumbConnection {
         // streams accepted by it have stopped.
         while let Some(result) = streams.join_next().await {
             if let Err(error) = result {
-                Event::error(
-                    &"forwarded TCP stream task".into(),
-                    &error.to_string(),
-                ).dispatch();
+                Event::error(&"forwarded TCP stream task".into(), &error.to_string()).dispatch();
             }
         }
     }
@@ -272,7 +273,8 @@ impl DumbConnection {
                         &[],
                         &mut shutdown,
                         &mut cancel,
-                    ).await?;
+                    )
+                    .await?;
                     return Ok(());
                 }
 
@@ -282,7 +284,8 @@ impl DumbConnection {
                     &buffer[..length],
                     &mut shutdown,
                     &mut cancel,
-                ).await?;
+                )
+                .await?;
             }
         }
         .await;
@@ -360,11 +363,7 @@ impl DumbConnection {
         result
     }
 
-    async fn forward_tcp(
-        self: Arc<Self>,
-        stream: TcpStream,
-        mut shutdown: watch::Receiver<bool>,
-    ) {
+    async fn forward_tcp(self: Arc<Self>, stream: TcpStream, mut shutdown: watch::Receiver<bool>) {
         let mut stream_id = self.next_stream_id.fetch_add(1, Ordering::Relaxed);
         if stream_id == 0 {
             stream_id = self.next_stream_id.fetch_add(1, Ordering::Relaxed);
@@ -437,21 +436,17 @@ impl DumbConnection {
         let _ = cancel_tx.send(true);
 
         if let Err(error) = read_result {
-            Event::error(&"forwarding TCP data to device".into(), &error.to_string()).dispatch();
+            //Event::error(&"forwarding TCP data to device".into(), &error.to_string()).dispatch();
         }
         if let Err(error) = write_result {
-            Event::error(&"forwarding device data to TCP".into(), &error.to_string()).dispatch();
+            //Event::error(&"forwarding device data to TCP".into(), &error.to_string()).dispatch();
         }
 
         let _ = self.send_frame(FRAME_CLOSE, stream_id, &[]).await;
         self.streams.lock().await.remove(&stream_id);
     }
 
-    async fn set_open_result(
-        &self,
-        stream_id: u32,
-        result: std::result::Result<(), String>,
-    ) {
+    async fn set_open_result(&self, stream_id: u32, result: std::result::Result<(), String>) {
         let sender = {
             let mut streams = self.streams.lock().await;
             streams
@@ -496,7 +491,10 @@ impl DumbConnection {
                 } else if let Some(sender) = sender {
                     // Keep the WebSocket reader nonblocking for other streams.
                     // A full per-stream queue closes only the affected stream.
-                    if sender.try_send(StreamMessage::Data(data.slice(5..))).is_err() {
+                    if sender
+                        .try_send(StreamMessage::Data(data.slice(5..)))
+                        .is_err()
+                    {
                         self.close_device_stream(stream_id).await;
                     }
                 }
@@ -559,7 +557,9 @@ pub async fn close_tcp(user: &str) -> Result<ResponseData> {
     let connection = get_connection(user)?;
     match connection.close_tcp().await? {
         Some(port) => Ok(ResponseData::Lines(vec![format!("closed {user}: {port}")])),
-        None => Ok(ResponseData::Lines(vec![format!("{user}: no TCP forward is open")])),
+        None => Ok(ResponseData::Lines(vec![format!(
+            "{user}: no TCP forward is open"
+        )])),
     }
 }
 
@@ -707,6 +707,6 @@ pub async fn main(
     }
 
     let username = user.name().clone();
-    Event::info(&format!("WebSocket connected: {username}")).dispatch();
+    //Event::info(&format!("WebSocket connected: {username}")).dispatch();
     ws.on_upgrade(move |socket| handler(socket, username))
 }
