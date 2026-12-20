@@ -1,9 +1,12 @@
 use crate::DIRECTORY;
+use crate::ui::dialog;
 use crate::ui::menu;
 use anyhow::Result;
 use anyhow::bail;
 use chrono::DateTime;
+use crossterm::event::KeyCode;
 use dumbtool::dumb::DumbPayload;
+use dumbtool::dumbutil::create_code_filename;
 use dumbtool::users::DumbUser;
 use ratatui::DefaultTerminal;
 use ratatui::style::Color;
@@ -263,6 +266,26 @@ fn manage_code(
                 None => break,
                 Some(selected) => {
                     if selected == index_codename {
+                        let new_name =
+                            dialog::input(terminal, Some("editing code name"), None, Some(code))?;
+                        match new_name {
+                            Some(new_name) => {
+                                let user = match user {
+                                    None => &"".into(),
+                                    Some(u) => u.name(),
+                                };
+                                //TODO error handling
+                                let new_path = create_code_filename(
+                                    &directory.into(),
+                                    user,
+                                    &new_name.into(),
+                                )?;
+                                payload.write_to_file(&new_path);
+                                let _ = std::fs::remove_file(&payload.source_path);
+                                break;
+                            }
+                            None => {}
+                        }
                     } else if selected == index_expiry {
                     } else if selected == index_command {
                     } else if selected == index_read_data_from_file {
