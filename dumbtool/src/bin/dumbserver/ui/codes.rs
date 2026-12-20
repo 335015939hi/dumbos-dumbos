@@ -85,9 +85,9 @@ fn users_list(terminal: &mut DefaultTerminal, directory: &String) -> Result<()> 
     let mut list: Vec<String> = vec![];
     for user in user_list {
         let count = DumbPayload::list_private(&user).unwrap_or(vec![]).len();
-        //if count > 0 {
-        list.push(format!("{user} ({count})"));
-        //}
+        if count > 0 {
+            list.push(format!("{user} ({count})"));
+        }
     }
     let mut state = ListState::default();
     menu::simple(terminal, "Personal codes", &list, state)?;

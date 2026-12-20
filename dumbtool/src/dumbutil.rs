@@ -15,18 +15,14 @@ pub fn create_code_filename(directory: &String, user: &String, code: &String) ->
         "bad characters in code"
     );
 
-    let mut directory = directory.clone();
+    let mut directory = match user.as_str() {
+        "" => directory.clone(),
+        _ => create_user_path(directory, user),
+    };
     if !directory.ends_with('/') {
         directory.push('/');
     }
-    let mut user = user.clone();
-    if user != "" && !user.ends_with('/') {
-        user.push('/');
-    }
-    return Ok(format!(
-        "{directory}{user}{}{code}",
-        consts::CODE_FILE_PREFIX
-    ));
+    return Ok(format!("{directory}{}{code}", consts::CODE_FILE_PREFIX));
 }
 
 pub fn create_upload_filename(directory: &String, user: &String) -> Result<String> {
