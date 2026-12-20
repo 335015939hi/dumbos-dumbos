@@ -87,8 +87,20 @@ pub fn pause_and_run_cmd(
     terminal: &mut DefaultTerminal,
     command: &mut std::process::Command,
     wait_for_keypress: bool,
+    clear_screen_first: bool,
+    print_some_text: Option<&str>,
 ) -> Result<ExitStatus> {
     pause(terminal)?;
+
+    if clear_screen_first {
+        clearscreen::clear();
+    }
+
+    match print_some_text {
+        None => {}
+        Some(t) => println!("{t}"),
+    }
+
     let result = command.status();
 
     if wait_for_keypress {

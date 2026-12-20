@@ -9,6 +9,7 @@ anyhow = "1.0.104"
 axum = { version = "0.8.9", features = ["ws"] }
 chrono = "0.4.45"
 clap = { version = "4", features = ["derive"] }
+clearscreen = "5.0.1"
 crossterm = "0.29.0"
 errno = "0.3.14"
 fjall = "3.1.12"

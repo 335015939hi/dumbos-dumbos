@@ -313,7 +313,13 @@ fn manage_code(
                     } else if selected == index_qrcode {
                         let mut command = std::process::Command::new("qrencode");
                         command.arg("-t").arg("UTF8").arg("-o").arg("-").arg(code);
-                        crate::ui::main::pause_and_run_cmd(terminal, &mut command, true)?;
+                        crate::ui::main::pause_and_run_cmd(
+                            terminal,
+                            &mut command,
+                            true,
+                            true,
+                            Some(code),
+                        )?;
                     } else if selected == index_delete {
                         if payload.source_path != "" {
                             let _ = std::fs::remove_file(&payload.source_path);

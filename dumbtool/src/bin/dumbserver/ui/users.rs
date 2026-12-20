@@ -270,7 +270,7 @@ fn show_user_qr_code(terminal: &mut DefaultTerminal, user: &DumbUser) -> Result<
     let blob = user.get_blob()?;
     let mut command = std::process::Command::new("qrencode");
     command.arg("-t").arg("UTF8").arg("-o").arg("-").arg(blob);
-    crate::ui::main::pause_and_run_cmd(terminal, &mut command, true)?;
+    crate::ui::main::pause_and_run_cmd(terminal, &mut command, true, true, Some(user.fancyname()))?;
     Ok(())
 }
 
