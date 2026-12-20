@@ -83,14 +83,23 @@ fn print_payload(directory: &str, user: Option<&DumbUser>, code: &str) -> ListIt
 fn users_list(terminal: &mut DefaultTerminal, directory: &String) -> Result<()> {
     let user_list = DumbUser::get_all(directory).unwrap_or(vec![]);
     let mut list: Vec<String> = vec![];
-    for user in user_list {
-        let count = DumbPayload::list_private(&user).unwrap_or(vec![]).len();
+    for user in &user_list {
+        let count = DumbPayload::list_private(user).unwrap_or(vec![]).len();
         if count > 0 {
             list.push(format!("{user} ({count})"));
         }
     }
     let mut state = ListState::default();
-    menu::simple(terminal, "Personal codes", &list, state)?;
+    loop {
+        state = menu::simple(terminal, "Personal codes", &list, state)?;
+        match state.selected() {
+            None => break,
+            Some(selected) => {
+                let user = &user_list[selected];
+                codes_list(terminal, directory, Some(user))?;
+            }
+        }
+    }
     Ok(())
 }
 
@@ -99,36 +108,49 @@ fn codes_list(
     directory: &String,
     user: Option<&DumbUser>,
 ) -> Result<()> {
-    let codes_list = match user {
-        None => DumbPayload::list_global(directory)?,
-        Some(user) => DumbPayload::list_private(user)?,
-    };
+    let mut want_refresh = true;
+
+    let mut codes_list = vec![];
     let mut list_state = ListState::default();
-    let mut list: Vec<ListItem> = vec![];
-
-    for code in codes_list {
-        list.push(print_payload(directory, user, &code));
-    }
-
-    let index_private = match user {
-        None => {
-            list.push("--Personal Codes--".into());
-            list.len() - 1
-        }
-        Some(_) => 0,
-    };
-    let index_new = list.len();
-    list.push("--New--".into());
-    let index_back = list.len();
-    list.push("--Back--".into());
-
-    let list = List::new(list);
-    let list = list
-        .highlight_style(Style::default().add_modifier(Modifier::BOLD))
-        .highlight_symbol("> ");
+    let mut list = vec![];
+    let mut menu = List::new(list);
+    let mut index_new = 0;
+    let mut index_back = 0;
+    let mut index_private = 0;
 
     loop {
-        let key = menu::navigate(terminal, &list, &mut list_state, None)?;
+        if want_refresh {
+            codes_list = match user {
+                None => DumbPayload::list_global(directory)?,
+                Some(user) => DumbPayload::list_private(user)?,
+            };
+            list = vec![];
+
+            for code in &codes_list {
+                list.push(print_payload(directory, user, code));
+            }
+
+            index_private = match user {
+                None => {
+                    list.push("--Personal Codes--".into());
+                    list.len() - 1
+                }
+                Some(_) => 0,
+            };
+            index_new = list.len();
+            list.push("--New--".into());
+            index_back = list.len();
+            list.push("--Back--".into());
+
+            menu = List::new(list);
+            menu = menu
+                .highlight_style(Style::default().add_modifier(Modifier::BOLD))
+                .highlight_symbol("> ");
+
+            want_refresh = false;
+        }
+
+        let key = menu::navigate(terminal, &menu, &mut list_state, None)?;
         match key {
             KeyCode::Char(' ') | KeyCode::Enter => match list_state.selected() {
                 None => break,
@@ -138,10 +160,13 @@ fn codes_list(
                     } else if selected == index_private && user.is_none() {
                         users_list(terminal, directory)?;
                     } else if selected == index_new {
+                        //TODO
                     } else {
+                        manage_code(terminal, &codes_list[selected], user);
                     }
                 }
             },
+            KeyCode::Char('r') | KeyCode::Char('R') => want_refresh = true,
             KeyCode::Esc | KeyCode::Char('q') | KeyCode::Char('Q') => {
                 break;
             }
@@ -150,6 +175,8 @@ fn codes_list(
     }
     Ok(())
 }
+
+fn manage_code(terminal: &mut DefaultTerminal, code: &str, user: Option<&DumbUser>) {}
 
 pub fn main(terminal: &mut DefaultTerminal) -> Result<()> {
     let directory = DIRECTORY.get().unwrap();
