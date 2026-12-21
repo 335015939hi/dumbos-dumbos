@@ -212,6 +212,10 @@ fn manage_code(
     loop {
         if want_refresh {
             list = vec![];
+
+            index_qrcode = list.len();
+            list.push("Show QR code".into());
+
             index_codename = list.len();
             list.push(format!("code: '{code}'"));
 
@@ -245,9 +249,6 @@ fn manage_code(
 
             index_write_out_data = list.len();
             list.push("  write data to file".into());
-
-            index_qrcode = list.len();
-            list.push("Show QR code".into());
 
             index_back = list.len();
             list.push("--Back--".into());
