@@ -138,7 +138,8 @@ int handler(const int client_fd) {
     if (ret == 0) {
       LOG("command finished");
     } else {
-      LOG_WARN("command failed", errno);
+      LOG_DEBUG("command failed: %d",
+                errno); // start_daemon will print a better warning message
     }
   }
 

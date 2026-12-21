@@ -49,7 +49,7 @@ int handle_one_payload(int sockfd, struct DUMB_PAYLOAD *payload, time_t time,
     write_string(sockfd, "invalid signature");
     return err;
   }
-  LOG("verified");
+  LOG_DEBUG("verified");
   write_string(sockfd, "loading...");
 
   // sanity: force NULL terminate command
@@ -66,7 +66,6 @@ int handle_one_payload(int sockfd, struct DUMB_PAYLOAD *payload, time_t time,
   } else
 #endif
       if (streq(cmd, CODE_CMD_OK)) {
-    LOG("nothing happens");
     write_string(sockfd, "ok");
     err = 0;
   } else if (streq(cmd, CODE_CMD_INSTALLTHIS)) {
@@ -113,7 +112,7 @@ int secret_code(int argc, char **argv, int sockfd) {
   long long net_time;
 
   if (argc != 1) {
-    LOG_FATAL("expected exactly ONE code");
+    LOG_ERR("expected exactly ONE code");
     write_string(sockfd, "secret_code: expected exactly ONE code\n");
     return EINVAL;
   }
