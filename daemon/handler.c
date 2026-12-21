@@ -26,7 +26,7 @@ int handler(const int client_fd) {
     return errno;
   }
 
-  LOG("client version string is %s", client_v_str);
+  LOG_VERBOSE("client version string is %s", client_v_str);
   free(client_v_str);
 
   err = read_ushort(client_fd);
@@ -46,8 +46,8 @@ int handler(const int client_fd) {
     return errno;
   }
 
-  LOG("client version code is %hu.%hu.%hu", client_v_major, client_v_minor,
-      client_v_patch);
+  LOG_VERBOSE("client version code is %hu.%hu.%hu", client_v_major,
+              client_v_minor, client_v_patch);
   if (client_v_major != (unsigned short)VERSION_MAJOR ||
       client_v_minor != (unsigned short)VERSION_MINOR ||
       client_v_patch != (unsigned short)VERSION_PATCH) {
@@ -80,7 +80,7 @@ int handler(const int client_fd) {
     write_ushort(client_fd, 0);
     return 0;
   }
-  LOG("client has %d arguments", argc);
+  LOG_VERBOSE("client has %d arguments", argc);
   if (argc > MAX_ARGS || argc < 0) {
     LOG_ERR("too many arguments, max %d got %d", MAX_ARGS, argc);
     write_string(client_fd, "too many arguments");
@@ -117,14 +117,29 @@ int handler(const int client_fd) {
     argv[i] = arg;
   }
 
+  // manually invoking logging internals to fit all those arguments on one line
+  if (log_verbosity >= LOG_VERBOSITY_NORMAL) {
+    _LOG_PREFIX("[     ]");
+    fprintf(_LOG_FILE, "arguments: ");
+    for (int i = 0; i < argc - 1; // there's an extra NULL argument, so argc-1
+         i++) {
+      fprintf(_LOG_FILE, "\"%s\" ", argv[i]);
+    }
+    fprintf(_LOG_FILE, "\n");
+  }
+
 #ifdef DEBUG_MODE
-  write_string(client_fd, "You are in debug mode. id you are not debugging or "
+  write_string(client_fd, "You are in debug mode. if you are not debugging or "
                           "developing the phone, please report this");
 #endif
 
   if (!haserror) {
     ret = do_command(argc, argv, client_fd);
-    LOG_DEBUG("do_command exited with %d", ret);
+    if (ret == 0) {
+      LOG("command finished");
+    } else {
+      LOG_WARN("command failed", errno);
+    }
   }
 
   LOG_DEBUG("writing empty string");

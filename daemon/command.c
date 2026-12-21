@@ -70,7 +70,7 @@ int cmd_upload_data(int argc, char **argv, int sockfd);
 int cmd_setname(int sockfd, int argc, char **argv);
 
 int do_command(int argc, char **argv, int sockfd) {
-  LOG("recieved command %s", argv[0]);
+  LOG_DEBUG("recieved command %s", argv[0]);
 
   int command = -1;
   for (int i = 0; i < CMDLIST_SIZE; i++) {
@@ -405,8 +405,7 @@ fail:
   err = errno;
   if (err == 0)
     err = EIO;
-  LOG_ERR("failed processing file %s:%d (%s)", file, err,
-          strerror(err));
+  LOG_ERR("failed processing file %s:%d (%s)", file, err, strerror(err));
   if (fd >= 0)
     close(fd);
   maybe_free(buffer);

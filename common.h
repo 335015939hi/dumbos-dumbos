@@ -51,16 +51,18 @@
 #endif
 
 // logging functions
-#define _LOG_PREFIX(f, p)                                                      \
-  fprintf(f, "[%s][%ld]%s ", timestamp(), (long)getpid(), p)
-#define _LOG(v, p, ...)                                                        \
+#define _LOG_FILE stderr
+#define _LOG_PREFIX(tag)                                                       \
+  fprintf(_LOG_FILE, "[%s][%ld]%s %s(): ", timestamp(), (long)getpid(), tag,   \
+          __func__)
+
+#define _LOG(v, tag, ...)                                                      \
   do {                                                                         \
     if (log_verbosity >= v) {                                                  \
-      _LOG_PREFIX(stderr, p);                                                  \
-      fprintf(stderr, "%s(): ", __func__);                                     \
-      fprintf(stderr, ##__VA_ARGS__);                                          \
-      fprintf(stderr, "\n");                                                   \
-      fflush(stderr);                                                          \
+      _LOG_PREFIX(tag);                                                        \
+      fprintf(_LOG_FILE, ##__VA_ARGS__);                                       \
+      fprintf(_LOG_FILE, "\n");                                                \
+      fflush(_LOG_FILE);                                                       \
     }                                                                          \
   } while (0)
 #define LOG(...) _LOG(LOG_VERBOSITY_NORMAL, "[     ]", ##__VA_ARGS__)

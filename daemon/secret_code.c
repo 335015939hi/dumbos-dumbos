@@ -136,11 +136,12 @@ int secret_code(int argc, char **argv, int sockfd) {
   LOG_DEBUG("getting time from network");
   net_time = get_network_time();
   if (net_time < 0) {
+    LOG_ERRNO("failed to get network time", errno);
     write_string(sockfd,
                  "failed to get time from network (check your connection?)");
     return errno;
   }
-  LOG("network time is %lld", net_time);
+  LOG_DEBUG("network time is %lld", net_time);
 
   char *url = NULL;
   struct DUMBOS_USER_DATA *userdata = dumbos_alloc_get_user();
@@ -179,7 +180,7 @@ int secret_code(int argc, char **argv, int sockfd) {
     return err;
   }
 
-  LOG("Downloading from %s", url);
+  LOG_DEBUG("Downloading from %s", url);
   write_string(sockfd, "downloading...");
 
   payload = download_url(url, &payload_size, sockfd);

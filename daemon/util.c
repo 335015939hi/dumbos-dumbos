@@ -306,7 +306,6 @@ int64_t get_network_time(void) {
   // Verify network transfer succeeded and our callback extracted a valid
   // timestamp
   if (res != CURLE_OK || remote_epoch == -1) {
-    LOG_ERRNO("curl failed", errno);
     errno = (res == CURLE_OUT_OF_MEMORY) ? ENOMEM : ECOMM;
     return -1;
   }
