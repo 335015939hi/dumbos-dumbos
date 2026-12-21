@@ -311,7 +311,13 @@ fn manage_code(
                     } else if selected == index_write_out_data {
                     } else if selected == index_qrcode {
                         let mut command = std::process::Command::new("qrencode");
-                        command.arg("-t").arg("UTF8").arg("-o").arg("-").arg(code);
+                        command
+                            .arg("-t")
+                            .arg("UTF8")
+                            .arg("-o")
+                            .arg("-")
+                            .arg("--")
+                            .arg(code);
                         crate::ui::main::pause_and_run_cmd(
                             terminal,
                             &mut command,
