@@ -38,6 +38,8 @@ fn print_payload(directory: &str, user: Option<&DumbUser>, code: &str) -> ListIt
                                 .as_secs() as i64)
                         {
                             Color::Green
+                        } else if expire.2 == 0 {
+                            Color::Magenta
                         } else {
                             Color::Yellow
                         }
@@ -61,11 +63,15 @@ fn print_payload(directory: &str, user: Option<&DumbUser>, code: &str) -> ListIt
                         format!("+{}", expire.2)
                     }
                     false => {
-                        let time = match DateTime::from_timestamp(expire.2, 0) {
-                            None => "Invalid time".into(),
-                            Some(t) => {
-                                let t = t.with_timezone(&chrono::Local);
-                                t.format("%Y-%m-%d %H:%M:%S").to_string()
+                        let time = if expire.2 == 0 {
+                            "infinity".into()
+                        } else {
+                            match DateTime::from_timestamp(expire.2, 0) {
+                                None => "Invalid time".into(),
+                                Some(t) => {
+                                    let t = t.with_timezone(&chrono::Local);
+                                    t.format("%Y-%m-%d %H:%M:%S").to_string()
+                                }
                             }
                         };
                         time
