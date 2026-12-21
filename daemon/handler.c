@@ -26,7 +26,7 @@ int handler(const int client_fd) {
     return errno;
   }
 
-  LOG_VERBOSE("client version string is %s", client_v_str);
+  LOG("client version string is %s", client_v_str);
   free(client_v_str);
 
   err = read_ushort(client_fd);
@@ -46,8 +46,8 @@ int handler(const int client_fd) {
     return errno;
   }
 
-  LOG_VERBOSE("client version code is %hu.%hu.%hu", client_v_major,
-              client_v_minor, client_v_patch);
+  LOG("client version code is %hu.%hu.%hu", client_v_major, client_v_minor,
+      client_v_patch);
   if (client_v_major != (unsigned short)VERSION_MAJOR ||
       client_v_minor != (unsigned short)VERSION_MINOR ||
       client_v_patch != (unsigned short)VERSION_PATCH) {
@@ -80,7 +80,7 @@ int handler(const int client_fd) {
     write_ushort(client_fd, 0);
     return 0;
   }
-  LOG_DEBUG("client has %d arguments", argc);
+  LOG("client has %d arguments", argc);
   if (argc > MAX_ARGS || argc < 0) {
     LOG_ERR("too many arguments, max %d got %d", MAX_ARGS, argc);
     write_string(client_fd, "too many arguments");
