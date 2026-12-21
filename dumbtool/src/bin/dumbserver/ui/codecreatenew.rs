@@ -1,6 +1,8 @@
 use crate::ui::dialog;
 use crate::ui::menu;
 use anyhow::Result;
+use anyhow::anyhow;
+use chrono::DateTime;
 use crossterm::event::KeyCode;
 use dumbtool::dumb;
 use dumbtool::dumb::secret_code_allowed_chars;
@@ -68,10 +70,25 @@ pub fn main(
     let mut index_codetype = 0;
     let mut index_cancel = 0;
     let mut index_finish = 0;
+    let mut index_expire = 0;
+    let mut index_expire_value = 0;
+
+    //command-specific things
+    let mut index_apkfile = 0;
+    let mut index_singbox_source_file = 0;
+    let mut index_singbox_name = 0;
+    let mut singbox_config_name = String::from("");
+    //general-purpose file path for those commands that read
+    //from a file
+    let mut file_path: String = "".into();
 
     loop {
         if want_refresh {
             list = vec![];
+            index_apkfile = usize::MAX;
+            index_singbox_source_file = usize::MAX;
+            index_singbox_name = usize::MAX;
+            index_expire_value = usize::MAX;
 
             if code == "" {
                 let chars: Vec<char> = secret_code_allowed_chars().chars().collect();
@@ -84,6 +101,46 @@ pub fn main(
 
             index_codetype = list.len();
             list.push(format!("type: {codetype}"));
+
+            if codetype == "install-this" {
+                index_apkfile = list.len();
+                list.push(format!("path to APK: {file_path}"));
+            }
+
+            if codetype == "singboxadd" || codetype == "singboxdel" {
+                index_singbox_name = list.len();
+                list.push(format!("sing-box config name: {singbox_config_name}"));
+                if codetype == "singboxadd" {
+                    index_singbox_source_file = list.len();
+                    list.push(format!("sing-box config file path: {file_path}"));
+                }
+            }
+
+            index_expire = list.len();
+            list.push(format!(
+                "expire type: {}",
+                if expire.1 {
+                    "default".into()
+                } else if expire.0 {
+                    "relative".into()
+                } else {
+                    if expire.2 == 0 {
+                        "timestamp (never expire)".into()
+                    } else {
+                        match DateTime::from_timestamp(expire.2, 0) {
+                            None => "timestamp (invalid)".into(),
+                            Some(t) => {
+                                let t = t.with_timezone(&chrono::Local);
+                                t.format("timestamp (%Y-%m-%d %H:%M:%S)").to_string()
+                            }
+                        }
+                    }
+                }
+            ));
+            if !expire.1 {
+                index_expire_value = list.len();
+                list.push(format!("expire value: {}", expire.2));
+            }
 
             index_finish = list.len();
             list.push("--Finish--".into());
@@ -134,15 +191,139 @@ pub fn main(
                     } else if selected == index_codetype {
                         codetype = choose_type(terminal, codetype)?;
                         want_refresh = true;
+                    } else if selected == index_expire {
+                        if expire.1 {
+                            //default
+                            expire.1 = false; //default off
+                            expire.0 = true; //relative on
+                        } else if expire.0 {
+                            //relative
+                            expire.0 = false; //relative off, default already off
+                        } else {
+                            //timestamp
+                            expire.1 = true; //default on
+                        }
+                        want_refresh = true;
+                    } else if selected == index_expire_value {
+                        let title;
+                        let desc;
+                        //is it relative? default mode should not see this
+                        if expire.0 {
+                            title = "Valid for seconds";
+                            desc = "The code will be valid for this many seconds after you use it";
+                        } else {
+                            title = "timestamp";
+                            desc = "A Epoch timestamp in seconds after which the code will no longer be valid";
+                        }
+                        match dialog::input(
+                            terminal,
+                            Some(title),
+                            Some(desc),
+                            Some(&format!("{}", expire.2)),
+                        )? {
+                            None => {}
+                            Some(text) => match text.parse::<i64>() {
+                                Ok(v) => {
+                                    expire.2 = v;
+                                    want_refresh = true;
+                                }
+                                Err(e) => {
+                                    let _ = dialog::error(terminal, &e.into());
+                                }
+                            },
+                        }
+                    } else if selected == index_apkfile {
+                        match dialog::input(
+                            terminal,
+                            Some("Path to APK file"),
+                            None,
+                            Some(&file_path),
+                        )? {
+                            None => {}
+                            Some(apk) => match std::fs::read(&apk) {
+                                Ok(_) => {
+                                    file_path = apk;
+                                    want_refresh = true;
+                                }
+                                Err(e) => {
+                                    let _ = dialog::error(terminal, &e.into());
+                                }
+                            },
+                        }
+                    } else if selected == index_singbox_source_file {
+                        match dialog::input(
+                            terminal,
+                            Some("Path to sing-box config source file"),
+                            None,
+                            Some(&file_path),
+                        )? {
+                            None => {}
+                            Some(sboxconf) => match std::fs::read(&sboxconf) {
+                                Ok(_) => {
+                                    file_path = sboxconf;
+                                    want_refresh = true;
+                                }
+                                Err(e) => {
+                                    let _ = dialog::error(terminal, &e.into());
+                                }
+                            },
+                        }
+                    } else if selected == index_singbox_name {
+                        match dialog::input(
+                            terminal,
+                            Some("Path to sing-box config source file"),
+                            None,
+                            Some(&singbox_config_name),
+                        )? {
+                            Some(name) => {
+                                singbox_config_name = name;
+                                want_refresh = true;
+                            }
+                            None => {}
+                        }
                     } else if selected == index_finish {
-                        match create_payload(directory, &code, user, codetype, expire, &data) {
-                            Ok(_) => {
-                                break;
+                        let mut make_the_payload = true;
+                        if codetype == "install-this" || codetype == "singboxadd" {
+                            data = match std::fs::read(&file_path) {
+                                Ok(mut d) => {
+                                    if codetype == "singboxadd" {
+                                        d.insert(0, 0);
+                                        let d =
+                                            [singbox_config_name.as_bytes().to_owned(), vec![0], d]
+                                                .concat();
+                                        d
+                                    } else {
+                                        d
+                                    }
+                                }
+                                Err(e) => {
+                                    let _ = dialog::error(terminal, &e.into());
+                                    make_the_payload = false;
+                                    vec![]
+                                }
                             }
-                            Err(e) => {
-                                let _ = dialog::error(terminal, &e);
+                        }
+
+                        if (codetype == "singboxadd" || codetype == "singboxdel")
+                            && singbox_config_name == ""
+                        {
+                            make_the_payload = false;
+                            let _ = dialog::error(
+                                terminal,
+                                &anyhow!("sing-box config name must not be empty"),
+                            );
+                        }
+
+                        if make_the_payload {
+                            match create_payload(directory, &code, user, codetype, expire, &data) {
+                                Ok(_) => {
+                                    break;
+                                }
+                                Err(e) => {
+                                    let _ = dialog::error(terminal, &e);
+                                }
                             }
-                        };
+                        }
                     }
                 }
             },
