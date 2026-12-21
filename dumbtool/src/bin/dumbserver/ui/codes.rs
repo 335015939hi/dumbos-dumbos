@@ -1,4 +1,5 @@
 use crate::DIRECTORY;
+use crate::ui::codecreatenew;
 use crate::ui::dialog;
 use crate::ui::menu;
 use anyhow::Result;
@@ -87,9 +88,7 @@ fn users_list(terminal: &mut DefaultTerminal, directory: &String) -> Result<()> 
     let mut list: Vec<String> = vec![];
     for user in &user_list {
         let count = DumbPayload::list_private(user).unwrap_or(vec![]).len();
-        if count > 0 {
-            list.push(format!("{user} ({count})"));
-        }
+        list.push(format!("{user} ({count})"));
     }
     let mut state = ListState::default().with_selected(Some(0));
     loop {
@@ -162,7 +161,8 @@ fn codes_list(
                     } else if selected == index_private && user.is_none() {
                         users_list(terminal, directory)?;
                     } else if selected == index_new {
-                        //TODO
+                        let _ = codecreatenew::main(terminal, directory, user);
+                        want_refresh = true;
                     } else {
                         let _ = manage_code(terminal, directory, &codes_list[selected], user);
                         want_refresh = true;
@@ -278,7 +278,6 @@ fn manage_code(
                                     None => &"".into(),
                                     Some(u) => u.name(),
                                 };
-                                //TODO error handling
                                 let new_path =
                                     create_code_filename(&directory.into(), user, &new_name.into());
                                 match new_path {

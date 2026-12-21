@@ -121,6 +121,16 @@ unsafe extern "C" {
     fn dumbos_user_verify_chars(user: *const c_char) -> bool;
     //defined in ed25519.h
     fn ed25519_generate_keypair_hex(public_hex: *mut c_char, private_hex: *mut c_char) -> c_int;
+    //other stuff
+    fn get_secret_code_allowed_chars() -> *const c_char;
+}
+
+pub fn secret_code_allowed_chars() -> &'static str {
+    unsafe {
+        CStr::from_ptr(get_secret_code_allowed_chars())
+            .to_str()
+            .unwrap()
+    }
 }
 
 pub fn ed25519_generate_keys() -> Result<(String, String)> {

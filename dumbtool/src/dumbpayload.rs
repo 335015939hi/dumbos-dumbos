@@ -167,14 +167,10 @@ impl DumbPayload {
         dumb::dumbpayload_to_u8(self)
     }
 
-    pub fn expire_raw(&self) -> Result<String> {
-        dumb::get_expire_raw(self)
-    }
-    ///returns (is relative time,is default,timestamp in seconds)
-    pub fn effective_expire(&self) -> Result<(bool, bool, i64)> {
-        let mut expire = self.expire_raw()?;
+    pub fn effective_expire_str(expire: &str) -> (bool, bool, i64) {
         let mut is_relative = false;
         let mut is_default = false;
+        let mut expire = String::from(expire);
         if expire.len() != 0 {
             if expire.as_bytes()[0] == b':' {
                 expire = expire.chars().skip(1).collect();
@@ -189,7 +185,15 @@ impl DumbPayload {
                 consts::DEFAULT_EXPIRE_TIMEOUT
             }
         };
-        Ok((is_relative, is_default, expire))
+        (is_relative, is_default, expire)
+    }
+    pub fn expire_raw(&self) -> Result<String> {
+        dumb::get_expire_raw(self)
+    }
+    ///returns (is relative time,is default,timestamp in seconds)
+    pub fn effective_expire(&self) -> Result<(bool, bool, i64)> {
+        let str = self.expire_raw()?;
+        Ok(DumbPayload::effective_expire_str(&str))
     }
     pub fn set_expire_default(&mut self) -> Result<()> {
         self.set_expire_raw(&"_".into()) // any invalid string will do
