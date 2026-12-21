@@ -229,7 +229,8 @@ impl DumbPayload {
         dumb::verify(self, key)
     }
 
-    fn set_data_stringlist(&mut self, strings: &Vec<String>) -> Result<()> {
+    //unused
+    /*fn set_data_stringlist(&mut self, strings: &Vec<String>) -> Result<()> {
         let mut data: Vec<u8> = vec![];
         if strings.len() == 0 {
             data.push(0);
@@ -239,7 +240,7 @@ impl DumbPayload {
             data.push(0);
         }
         self.set_data(&data)
-    }
+    }*/
     fn set_command_no_data(&mut self, command: &str) -> Result<()> {
         self.set_command(&command.into())?;
         self.clear_data()

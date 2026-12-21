@@ -435,10 +435,12 @@ impl DumbConnection {
         let (read_result, write_result) = tokio::join!(read_pump, write_pump);
         let _ = cancel_tx.send(true);
 
-        if let Err(error) = read_result {
+        if let Err(_error) = read_result {
+            //don't inundate event logs with errors
             //Event::error(&"forwarding TCP data to device".into(), &error.to_string()).dispatch();
         }
-        if let Err(error) = write_result {
+        if let Err(_error) = write_result {
+            //don't inundate event logs with errors
             //Event::error(&"forwarding device data to TCP".into(), &error.to_string()).dispatch();
         }
 

@@ -1,3 +1,5 @@
+use std::ffi::CString;
+
 use crate::ui::dialog;
 use crate::ui::menu;
 use anyhow::Result;
@@ -287,11 +289,11 @@ pub fn main(
                             data = match std::fs::read(&file_path) {
                                 Ok(mut d) => {
                                     if codetype == "singboxadd" {
-                                        d.insert(0, 0);
-                                        let d =
-                                            [singbox_config_name.as_bytes().to_owned(), vec![0], d]
-                                                .concat();
-                                        d
+                                        let mut data = CString::new(singbox_config_name.clone())
+                                            .unwrap()
+                                            .into_bytes_with_nul();
+                                        data.append(&mut d);
+                                        data
                                     } else {
                                         d
                                     }

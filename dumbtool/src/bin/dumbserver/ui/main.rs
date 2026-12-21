@@ -93,7 +93,7 @@ pub fn pause_and_run_cmd(
     pause(terminal)?;
 
     if clear_screen_first {
-        clearscreen::clear();
+        let _ = clearscreen::clear();
     }
 
     match print_some_text {

@@ -119,6 +119,8 @@ pub fn simple_navigate(
     navigate(terminal, &menu, state, status)
 }
 
+//unused
+/*
 pub fn simple_menu(
     terminal: &mut DefaultTerminal,
     menu: &List,
@@ -136,7 +138,7 @@ pub fn simple_menu(
             _ => {}
         }
     }
-}
+}*/
 
 pub fn navigate(
     terminal: &mut DefaultTerminal,
