@@ -524,10 +524,10 @@ int mount_copy_unmount_ns(const char *device, const char *mountpoint,
                           const char *mount_data, const char *copy_src,
                           const char *copy_dst, int _dumbos_client_socketfd) {
   dumbos_client_socketfd = _dumbos_client_socketfd;
-  LOG_DEBUG("mount_copy_unmount_ns");
+  LOG_DEBUG("starting");
   if (device == NULL || mountpoint == NULL || fstype == NULL ||
       copy_src == NULL || copy_dst == NULL) {
-    LOG_ERR("mount_copy_unmount_ns:invalid arguments");
+    LOG_ERR("invalid arguments");
     errno = EINVAL;
     return -1;
   }
@@ -605,7 +605,7 @@ int mount_copy_unmount_ns(const char *device, const char *mountpoint,
   if (!WIFEXITED(wait_status) || WEXITSTATUS(wait_status) != 0 ||
       child_status.rc != 0) {
     errno = child_status.err != 0 ? child_status.err : EIO;
-    LOG_ERRNO("mount_copy_unmount_ns(): error in child", errno);
+    LOG_ERRNO("error in child", errno);
     return -1;
   }
 

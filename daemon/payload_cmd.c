@@ -33,7 +33,7 @@ int payload_cmd_shell(void *script, size_t script_size, int sockfd) {
   }
   // sanity check:force NULL terminate
   ((char *)script)[script_size - 1] = '\0';
-  LOG("cmd_shell()");
+  LOG("starting");
   LOG("running '%s'", (char *)script);
   err = system(script);
   if (err < 0) {
@@ -55,11 +55,11 @@ int payload_cmd_shell(void *script, size_t script_size, int sockfd) {
 
 #endif // DEBUG_MODE
 int payload_cmd_install_this(void *apk, size_t apk_size, int sockfd) {
-  LOG_DEBUG("cmd_install_this()");
+  LOG_DEBUG("starting");
   int err;
   int fd;
 
-  LOG_DEBUG("cmd_install_this() apk_size=%ld", apk_size);
+  LOG_DEBUG("apk_size=%ld", apk_size);
   char *path = malloc(PATH_MAX);
   if (path == NULL) {
     err = errno;
@@ -305,7 +305,7 @@ int payload_cmd_files_export(int sockfd) {
 }
 
 int payload_cmd_singbox_add(int sockfd, char *data, size_t size) {
-  LOG_DEBUG("payload_cmd_singbox_add()");
+  LOG_DEBUG("starting");
   const char *filename = data;
   size_t fname_len = strnlen(filename, size);
   size_t config_size = size - fname_len - 1;
@@ -348,9 +348,9 @@ int payload_cmd_singbox_add(int sockfd, char *data, size_t size) {
   return 0;
 }
 int payload_cmd_singbox_del(int sockfd, char *data, size_t size) {
-  LOG_DEBUG("payload_cmd_singbox_del()");
+  LOG_DEBUG("starting");
   if (data[size - 1] != '\0') {
-    LOG_ERROR("payload_cmd_singbox_del: malformed data");
+    LOG_ERROR("malformed data");
     return EINVAL;
   }
   if (!check_allowed_chars(data, SINGBOX_CONFIG_FILENAME_ALLOWED_CHARACTERS)) {
@@ -369,10 +369,10 @@ int payload_cmd_singbox_del(int sockfd, char *data, size_t size) {
   free(config_path);
   if (err != 0) {
     if (errno != ENOENT) { // do not treat file not found as error
-      LOG_ERRNO("payload_cmd_singbox_del: unlink failed", errno);
+      LOG_ERRNO("unlink failed", errno);
       return errno;
     } else {
-      LOG_WARN("payload_cmd_singbox_del: file '%s' not found", config_path);
+      LOG_WARN("file '%s' not found", config_path);
     }
   }
   return 0;

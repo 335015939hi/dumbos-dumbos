@@ -26,7 +26,7 @@ void *dp_malloc_check_load(const char *const code, const char *username,
   size_t size;
   int codefd;
   struct DUMB_PAYLOAD *payload;
-  LOG_DEBUG("dp_malloc_check_load() started");
+  LOG_DEBUG("started");
 
   if (!check_allowed_chars(code, SECRET_CODE_ALLOWED_CHARS)) {
     LOG_ERR("invalid characters detected in '%s'", code);

@@ -39,7 +39,7 @@ int request_id_sign(char *output, const char *user, const char *request_id,
   err = ed25519_sign_hex(priv_key_hex, data, data_size, output);
   free(data);
   if (err != 0) {
-    LOG_ERRNO("request_id_sign(): ed25519_sign_hex() failed", errno);
+    LOG_ERRNO("ed25519_sign_hex() failed", errno);
     return errno;
   }
   return 0;
@@ -71,7 +71,7 @@ int request_id_verify(const char *user, const char *request_id,
   err = ed25519_verify_hex(pub_key_hex, data, data_size, signature);
   free(data);
   if (err != 0) {
-    LOG_ERRNO("request_id_verify():ed25519_verify_hex failed", errno);
+    LOG_ERRNO("ed25519_verify_hex failed", errno);
     return errno;
   }
   long long request_time;
@@ -93,12 +93,12 @@ struct DUMBOS_USER_DATA *dumbos_alloc_get_user(void) {
   int err;
   struct DUMBOS_USER_DATA *ret = malloc(sizeof(struct DUMBOS_USER_DATA));
   if (ret == NULL) {
-    LOG_ERRNO("dumbos_alloc_get_user:failed to allocate memory", errno);
+    LOG_ERRNO("failed to allocate memory", errno);
     return NULL;
   }
   FILE *user_data = fopen(DUMBOS_USER_DATA_PATH, "rb");
   if (user_data == NULL) {
-    LOG_ERRNO("dumbos_alloc_get_user: failed to open file for reading", errno);
+    LOG_ERRNO("failed to open file for reading", errno);
     free(ret);
     return NULL;
   } else {
@@ -107,14 +107,14 @@ struct DUMBOS_USER_DATA *dumbos_alloc_get_user(void) {
     if (err != sizeof(struct DUMBOS_USER_DATA)) {
       err = errno;
       if (ferror(user_data)) {
-        LOG_ERR("dumbos_alloc_get_user: ferror");
+        LOG_ERR("ferror");
         err = EIO;
       }
       if (feof(user_data)) {
-        LOG_ERR("dumbos_alloc_get_user: feof");
+        LOG_ERR("feof");
         err = EIO;
       }
-      LOG_ERRNO("dumbos_alloc_get_user: failed to fread", err);
+      LOG_ERRNO("failed to fread", err);
       fclose(user_data);
       free(ret);
       errno = err;
@@ -126,7 +126,7 @@ struct DUMBOS_USER_DATA *dumbos_alloc_get_user(void) {
   if (memcmp(ret->magic, DUMBOS_USER_DATA_MAGIC, DUMBOS_USER_DATA_MAGIC_SIZE) !=
       0) {
     free(ret);
-    LOG_ERR("dumbos_alloc_get_user:invalid magic detected");
+    LOG_ERR("invalid magic detected");
     errno = EINVAL;
     return NULL;
   }
@@ -137,7 +137,7 @@ struct DUMBOS_USER_DATA *dumbos_alloc_get_user(void) {
 
 struct DUMBOS_USER_DATA *dumbos_alloc_new_user(const char *user,
                                                const char *priv_key_hex) {
-  LOG_DEBUG("dumbos_alloc_new_user()");
+  LOG_DEBUG("starting");
   if (strlen(user) > DUMBOS_USERNAME_MAXLEN - 1) {
     LOG_ERR("username too long");
     errno = EINVAL;
@@ -158,7 +158,7 @@ struct DUMBOS_USER_DATA *dumbos_alloc_new_user(const char *user,
   snprintf(new_user->priv_key_hex, ED25519_PRIVATE_KEY_HEX_SIZE, "%s",
            priv_key_hex);
   memcpy(new_user->magic, DUMBOS_USER_DATA_MAGIC, DUMBOS_USER_DATA_MAGIC_SIZE);
-  LOG_DEBUG("dumbos_alloc_new_user(): new user '%s'", user);
+  LOG_DEBUG("new user '%s'", user);
   return new_user;
 }
 

@@ -349,7 +349,7 @@ static int cmd_firewall(int argc, const char **argv) {
   return 0;
 }
 static int cmd_composite(int argc, const char **argv) {
-  LOG_DEBUG("cmd_composite() argc=%d", argc);
+  LOG_DEBUG("argc=%d", argc);
   if (argc < 2) {
     LOG_FATAL(
         "cmd_composite(): not enough arguments (expected at least 1),got %d",

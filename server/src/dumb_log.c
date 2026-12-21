@@ -11,7 +11,7 @@
 
 enum MHD_Result dumb_log_upload_handler(struct MHD_Connection *connection,
                                         const RequestState *state) {
-  LOG("dumb_log_upload_handler()");
+  LOG("starting");
   const char *user =
       MHD_lookup_connection_value(connection, MHD_GET_ARGUMENT_KIND, "user");
   const char *requestid = MHD_lookup_connection_value(

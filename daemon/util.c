@@ -23,7 +23,7 @@ int rm_r(const char *const path) {
   DIR *d;
   struct dirent *ent;
 
-  LOG_DEBUG("rm_r(\"%s\") started", path);
+  LOG_DEBUG("starting for %s", path);
 
   LOG_VERBOSE("clearing directory %s", path);
 
@@ -52,7 +52,7 @@ int rm_r(const char *const path) {
 
   closedir(d);
   free(buf);
-  LOG_DEBUG("rm_r() exiting");
+  LOG_DEBUG("finished");
   return 0;
 }
 
@@ -62,7 +62,7 @@ int mkdir_p(const char *path) {
   char *p;
   int err;
 
-  LOG_DEBUG("mkdir_p(\"%s\") starting", path);
+  LOG_DEBUG("starting for %s", path);
 
   len = strlen(path);
   if (len == 0) {
@@ -110,7 +110,7 @@ int mkdir_p(const char *path) {
     return err;
   }
 
-  LOG_DEBUG("mkdir_p exiting");
+  LOG_DEBUG("finished");
 
   free(tmp);
   return 0;
@@ -123,7 +123,7 @@ char *find_removable_blockdev(void) {
   char buf[8];
   char *ret = NULL;
 
-  LOG_DEBUG("find_removable_blockdev()");
+  LOG_DEBUG("starting");
 
   d = opendir("/sys/block");
   if (d == NULL) {
@@ -266,7 +266,7 @@ static size_t geturltime_header_callback(char *buffer, size_t size,
 }
 
 int64_t get_network_time(void) {
-  LOG_DEBUG("get_network_time()");
+  LOG_DEBUG("starting");
   CURL *curl;
   CURLcode res;
   time_t remote_epoch = -1;

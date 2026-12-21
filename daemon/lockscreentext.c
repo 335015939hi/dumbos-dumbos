@@ -90,11 +90,11 @@ int maybe_set_lockscreen_text(void) {
   struct DUMBOS_USER_DATA *user_data;
   char *fancy_name;
 
-  LOG_DEBUG("maybe_set_lockscreen_text()");
+  LOG_DEBUG("starting");
 
   // getting the fancy name
   if ((user_data = dumbos_alloc_get_user()) == NULL) {
-    LOG_ERROR("maybe_set_lockscreen_text(): no user available");
+    LOG_ERROR("no user available");
     errno = EOWNERDEAD;
     return -EOWNERDEAD;
   }
@@ -111,7 +111,7 @@ int maybe_set_lockscreen_text(void) {
 
   if (set_lock_screen_owner_info(fancy_name) != SQLITE_OK) {
     LOG_ERR(
-        "maybe_set_lockscreen_text(): failed to update " LOCKTEXT_SQLITE_PATH);
+        "failed to update " LOCKTEXT_SQLITE_PATH);
     free(fancy_name);
     errno = EIO;
     return -1;
