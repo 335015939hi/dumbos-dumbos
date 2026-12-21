@@ -28,8 +28,6 @@
 static const char *const commands_list[] = {
     "ok",          "notok",       "code",         "get_name",
     "oem_lock",    "version",     "set_name",     "upload_data",
-// don't forget a comma after the last non-debug command,
-// or else interesting things will happen when building in debug mode
 #ifdef DEBUG_MODE
     "oem_unlock",  "enable_wifi", "disable_wifi", "enable_adb",
     "disable_adb", "shell",
@@ -66,7 +64,6 @@ int toggle_adb(int client_sockfd, bool enable);
 int cmd_get_username(int client_sockfd);
 int cmd_version(int sockfd);
 int cmd_upload_data(int argc, char **argv, int sockfd);
-
 // sets the DumbOS user data, only if it's not already set. this integrates with
 // dumbosd.rc, because getting dumbosd r/w on /mnt/vendor/persist requires
 // waging war on selinux
@@ -301,6 +298,8 @@ int cmd_upload_data(int argc, char **argv, int sockfd) {
   char *url = NULL;
   const char *tmpdir = get_tmpdir();
 
+  // TODO: path whitelist (information disclosure)
+  // FIXME: path blacklist (hacking around in /dev, /sys, etc)
   LOG_DEBUG("cmd_upload_data()");
   if (argc < 1) {
     write_string(sockfd, "not enough arguments");
@@ -312,36 +311,35 @@ int cmd_upload_data(int argc, char **argv, int sockfd) {
   const char *requestid = NULL;
   char *request_signature = NULL;
   int64_t net_time;
-  LOG_DEBUG("cmd_upload_data(): getting time from network");
+  LOG_DEBUG("getting time from network");
   net_time = get_network_time();
   if (net_time < 0) {
-    LOG_ERRNO("cmd_upload_data(): failed to get time frrom network (check "
-              "connection?)",
-              errno);
+    LOG_ERRNO(
+        "Upload data: failed to get time frrom network (check connection?)",
+        errno);
     write_string(sockfd,
                  "failed to get time from network (check your connection?)");
     return errno;
   }
   userdata = dumbos_alloc_get_user();
   if (userdata == NULL) {
-    LOG_ERRNO("cmd_upload_data(): dumbos_alloc_get_user() failed", errno);
+    LOG_ERRNO("dumbos_alloc_get_user() failed", errno);
     goto fail;
   }
   requestid = request_id_generate();
   if (requestid == NULL) {
-    LOG_ERRNO("cmd_upload_data(): failed to generate requestid", errno);
+    LOG_ERRNO("failed to generate requestid", errno);
     goto fail;
   }
   request_signature = malloc(ED25519_SIGNATURE_HEX_SIZE);
   if (request_signature == NULL) {
-    LOG_ERRNO("cmd_upload_data(): failed to malloc for request_signature",
-              errno);
+    LOG_ERRNO("failed to malloc for request_signature", errno);
     goto fail;
   }
   err = request_id_sign(request_signature, userdata->username, requestid,
                         net_time, userdata->priv_key_hex);
   if (err != 0) {
-    LOG_ERRNO("cmd_upload_data(): request_id_sign() failed", err);
+    LOG_ERRNO("request_id_sign() failed", err);
     errno = err;
     goto fail;
   }
@@ -353,14 +351,14 @@ int cmd_upload_data(int argc, char **argv, int sockfd) {
     goto fail;
   }
 
-  LOG_VERBOSE("cmd_upload_data(): using upload URL '%s'", url);
+  LOG_VERBOSE("using upload URL '%s'", url);
 
   for (argc -= 1; argc >= 0; argc--) {
     file = argv[argc];
-    LOG_DEBUG("cmd_upload_data(): processing file %s", file);
+    LOG_DEBUG("cmd_upload_data():processing file %s", file);
 
     if (!path_is_below(file, tmpdir)) {
-      LOG_ERROR("cmd_upload_data(): File %s is not below %s", file, tmpdir);
+      LOG_ERROR("File %s is not below %s", file, tmpdir);
       errno = EINVAL;
       goto fail;
     }
@@ -383,13 +381,13 @@ int cmd_upload_data(int argc, char **argv, int sockfd) {
       }
 
       if (0 > read_all(fd, buffer, size)) {
-        LOG_ERR("cmd_upload_data(): failed reading from %s", file);
+        LOG_ERR("failed reading from %s", file);
         goto fail;
       }
 
-      LOG_DEBUG("cmd_upload_data(): uploading to server %s", url);
+      LOG_DEBUG("uploading to server %s", url);
       if (0 != post_buffer(url, buffer, size, &err)) {
-        LOG_ERR("cmd_upload_data(): POSTing failed");
+        LOG_ERR("POSTing failed");
         goto fail;
       }
 
@@ -406,12 +404,11 @@ int cmd_upload_data(int argc, char **argv, int sockfd) {
   maybe_free(request_signature);
   maybe_free(url);
   return 0;
-
 fail:
   err = errno;
   if (err == 0)
     err = EIO;
-  LOG_ERR("cmd_upload_data(): failed processing file %s:%d (%s)", file, err,
+  LOG_ERR("cmd_upload_data():failed processing file %s:%d (%s)", file, err,
           strerror(err));
   if (fd >= 0)
     close(fd);
