@@ -56,8 +56,8 @@
 #define _LOG(v, p, ...)                                                        \
   do {                                                                         \
     if (log_verbosity >= v) {                                                  \
-      _LOG_PREFIX(stderr, p);                                                  \\
-      fprintf(stderr, "%s(): ", __func__);                                                  \
+      _LOG_PREFIX(stderr, p);                                                  \
+      fprintf(stderr, "%s(): ", __func__);                                     \
       fprintf(stderr, ##__VA_ARGS__);                                          \
       fprintf(stderr, "\n");                                                   \
       fflush(stderr);                                                          \
