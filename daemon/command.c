@@ -158,9 +158,9 @@ int cmd_get_username(int sockfd) {
 
 int cmd_setname(int sockfd, int argc, char **argv) {
   int err;
-  LOG_DEBUG("cmd_setname()");
+  LOG_DEBUG("starting");
   if (argc < 1) {
-    LOG_ERR("cmd_setname(): not enough arguments");
+    LOG_ERR("not enough arguments");
     write_string(sockfd, "not enough data provided");
     return EINVAL;
   }
@@ -300,10 +300,10 @@ int cmd_upload_data(int argc, char **argv, int sockfd) {
 
   // TODO: path whitelist (information disclosure)
   // FIXME: path blacklist (hacking around in /dev, /sys, etc)
-  LOG_DEBUG("cmd_upload_data()");
+  LOG_DEBUG("starting");
   if (argc < 1) {
     write_string(sockfd, "not enough arguments");
-    LOG_ERR("cmd_upload_data(): expected >=1 arguments, got %d", argc);
+    LOG_ERR(" expected >=1 arguments, got %d", argc);
     return EINVAL;
   }
 
@@ -344,7 +344,7 @@ int cmd_upload_data(int argc, char **argv, int sockfd) {
       alloc_construct_request_URL(get_dumb_server_upload(), userdata->username,
                                   requestid, request_signature, net_time, NULL);
   if (url == NULL) {
-    LOG_ERR("cmd_upload_data(): failed to generate URL");
+    LOG_ERR(" failed to generate URL");
     goto fail;
   }
 
@@ -352,7 +352,7 @@ int cmd_upload_data(int argc, char **argv, int sockfd) {
 
   for (argc -= 1; argc >= 0; argc--) {
     file = argv[argc];
-    LOG_DEBUG("cmd_upload_data():processing file %s", file);
+    LOG_DEBUG("processing file %s", file);
 
     if (!path_is_below(file, tmpdir)) {
       LOG_ERROR("File %s is not below %s", file, tmpdir);
@@ -367,13 +367,13 @@ int cmd_upload_data(int argc, char **argv, int sockfd) {
 
       fd = open(file, O_RDONLY);
       if (fd < 0) {
-        LOG_ERR("cmd_upload_data(): could not open %s", file);
+        LOG_ERR(" could not open %s", file);
         goto fail;
       }
 
       buffer = malloc(size);
       if (buffer == NULL) {
-        LOG_ERRNO("cmd_upload_data(): malloc failed", errno);
+        LOG_ERRNO(" malloc failed", errno);
         goto fail;
       }
 
@@ -405,7 +405,7 @@ fail:
   err = errno;
   if (err == 0)
     err = EIO;
-  LOG_ERR("cmd_upload_data():failed processing file %s:%d (%s)", file, err,
+  LOG_ERR("failed processing file %s:%d (%s)", file, err,
           strerror(err));
   if (fd >= 0)
     close(fd);

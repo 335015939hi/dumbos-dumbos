@@ -113,7 +113,7 @@ int secret_code(int argc, char **argv, int sockfd) {
   long long net_time;
 
   if (argc != 1) {
-    LOG_FATAL("secret_code: expected exactly ONE code");
+    LOG_FATAL("expected exactly ONE code");
     write_string(sockfd, "secret_code: expected exactly ONE code\n");
     return EINVAL;
   }

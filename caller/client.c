@@ -17,7 +17,7 @@ int client(int argc, char **argv, const char *const socket_path) {
   struct sockaddr_un *socket_addr;
   int ret;
 
-  LOG_DEBUG("client() called with %d args", argc);
+  LOG_DEBUG("called with %d args", argc);
 
   socket_addr = malloc(sizeof(*socket_addr));
   if (socket_addr == NULL) {
@@ -146,6 +146,6 @@ int client(int argc, char **argv, const char *const socket_path) {
   d_ret = ret;
   LOG_VERBOSE("daemon returned %d", ret);
 
-  LOG_DEBUG("client() returning %d", d_ret);
+  LOG_DEBUG("returning %d", d_ret);
   return d_ret;
 };

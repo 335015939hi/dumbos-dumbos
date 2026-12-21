@@ -139,7 +139,7 @@ void *dp_malloc_load(const char *path, size_t *ret_size) {
   struct DUMB_PAYLOAD *payload;
   int err;
   struct stat stat;
-  LOG_DEBUG("dp_malloc_load() started");
+  LOG_DEBUG("started");
 
   LOG("using path '%s'", path);
 

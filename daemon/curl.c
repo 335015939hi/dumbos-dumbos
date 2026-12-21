@@ -237,7 +237,7 @@ void *download_url(const char *URL, size_t *size, int sockfd) {
   download_buffer buf;
   char *effective_url = NULL;
   int saved_errno = 0;
-  LOG_DEBUG("download_url(\"%s\")", URL);
+  LOG_DEBUG("downloading %s", URL);
 
   dumbos_client_fd = sockfd;
 
