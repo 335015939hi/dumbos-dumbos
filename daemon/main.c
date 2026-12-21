@@ -202,7 +202,9 @@ int main(int argc, char **argv) {
   err = start_daemon(opt);
   LOG_DEBUG("exited start_daemon() code %d", err);
   free(opt);
-  LOG("main() exiting with %d", err);
+  if (err) {
+    LOG("main() exiting with %d", err);
+  }
   return err;
 }
 

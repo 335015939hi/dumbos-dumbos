@@ -314,6 +314,9 @@ int cmd_upload_data(int argc, char **argv, int sockfd) {
   LOG_DEBUG("getting time from network");
   net_time = get_network_time();
   if (net_time < 0) {
+    LOG_ERRNO(
+        "Upload data: failed to get time frrom network (check connection?)",
+        errno);
     write_string(sockfd,
                  "failed to get time from network (check your connection?)");
     return errno;

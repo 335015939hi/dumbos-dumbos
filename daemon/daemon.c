@@ -201,11 +201,13 @@ int start_daemon(const struct daemon_opts *const opt) {
     if (child_pid == 0) { // child
       close(socket_fd);
       int ret = handler(client);
-      LOG("Handler pid %d exited with %d", getpid(), ret);
+      if (ret > 0) {
+        LOG("Handler pid %d exited with %d", getpid(), ret);
+      }
       close(client);
       return ret;
     } else { // parent
-      LOG("Forked to handle request. PID=%d", child_pid);
+      LOG("Forked to handle request. child PID=%d", child_pid);
       close(client);
     }
   }
