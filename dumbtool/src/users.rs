@@ -8,7 +8,7 @@ use core::fmt;
 use std::ffi::OsString;
 use std::fmt::Write;
 use std::fs;
-use std::io::Write;
+use std::io::Write as IoWrite;
 use std::os::unix::fs::OpenOptionsExt;
 
 pub struct DumbUser {
