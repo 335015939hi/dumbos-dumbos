@@ -341,14 +341,30 @@ int payload_cmd_singbox_add(int sockfd, char *data, size_t size) {
 
   errno = 0;
   if (config_size != fwrite(config_data, 1, config_size, config_file)) {
+    int err = errno ? errno : EIO;
     LOG_ERROR("failed writing to '%s'", config_path);
-    LOG_ERRNO("failed writing to file", errno);
-    fclose(config_file);
+    LOG_ERRNO("failed writing to file", err);
+    if (fclose(config_file) != 0) {
+      LOG_ERRNO("fclose() failed after write error", errno);
+    }
+    if (unlink(config_path) != 0 && errno != ENOENT) {
+      LOG_ERRNO("failed to remove incomplete config file", errno);
+    }
     free(config_path);
-    return errno;
+    return err;
   }
 
-  fclose(config_file);
+  if (fclose(config_file) != 0) {
+    int err = errno ? errno : EIO;
+    LOG_ERROR("failed closing config file '%s'", config_path);
+    LOG_ERRNO("fclose() failed", err);
+    if (unlink(config_path) != 0 && errno != ENOENT) {
+      LOG_ERRNO("failed to remove incomplete config file", errno);
+    }
+    free(config_path);
+    return err;
+  }
+
   free(config_path);
   return 0;
 }
