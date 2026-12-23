@@ -135,9 +135,9 @@ impl DumbPayload {
             Ok(v) => match v {
                 true => {
                     let payload = if header_only {
-                        DumbPayload::from_file(&path)
-                    } else {
                         DumbPayload::from_file_header_only(&path)
+                    } else {
+                        DumbPayload::from_file(&path)
                     };
 
                     match payload {

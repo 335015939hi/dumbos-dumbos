@@ -22,7 +22,9 @@ use std::time::UNIX_EPOCH;
 fn print_payload(directory: &str, user: Option<&DumbUser>, code: &str) -> ListItem<'static> {
     let payload = match user {
         None => DumbPayload::get_global_header_only(&directory.into(), &code.into(), None, false),
-        Some(user) => DumbPayload::get_private(&directory.into(), &code.into(), user, false),
+        Some(user) => {
+            DumbPayload::get_private_header_only(&directory.into(), &code.into(), user, false)
+        }
     };
     let item = match payload {
         Ok(payload) => match payload {
