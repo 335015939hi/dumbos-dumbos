@@ -2,6 +2,7 @@ service dumbosd /system/bin/dumbosd-wrapper.sh
     class late_start
     user root
     group root
+    disabled
 
 service dumbos-firewall /system/bin/dumbos-firewall-init.sh
     class late_start
@@ -39,6 +40,7 @@ on property:sys.boot_completed=1
   mkdir /data/local/tmp/dumb 0700 root root
   chmod 0600 /mnt/vendor/persist/dumbos_user
   copy /mnt/vendor/persist/dumbos_user /dev/dumbos-userdata
+  start dumbosd
   start setpin
   start sing-box
   start dumbos-log-upload
