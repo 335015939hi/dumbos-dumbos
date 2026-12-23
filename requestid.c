@@ -173,8 +173,8 @@ const char *dumbos_get_fancy_name(const struct DUMBOS_USER_DATA *data) {
 }
 
 int dumbos_set_fancy_name(struct DUMBOS_USER_DATA *data, const char *name) {
-  int len = strnlen(name, DUMBOS_USERNAME_MAXLEN + 1);
-  if (len > DUMBOS_USERNAME_MAXLEN) {
+  int len = strnlen(name, DUMBOS_FANCY_NAME_MAXLEN);
+  if (len >= DUMBOS_FANCY_NAME_MAXLEN) {
     errno = E2BIG;
     return -E2BIG;
   }
