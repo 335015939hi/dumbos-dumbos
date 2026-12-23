@@ -232,6 +232,7 @@ pub fn read_from_file(path: &String) -> Result<DumbPayload> {
             return Err(err).context("dp_malloc_load() failed");
         }
         if !dp_validate_size(payload, size) {
+            libc::free(payload.cast());
             bail!("malformed payload detected (stated size doesn't match detected size)");
         }
     }
