@@ -308,6 +308,10 @@ int payload_cmd_singbox_add(int sockfd, char *data, size_t size) {
   LOG_DEBUG("starting");
   const char *filename = data;
   size_t fname_len = strnlen(filename, size);
+  if (fname_len >= size) {
+    LOG_ERROR("invalid sing box filename detected");
+    return EINVAL;
+  }
   size_t config_size = size - fname_len - 1;
   if (config_size <
       2) { // should probably be at least 2 bytes for a valid config
@@ -341,6 +345,7 @@ int payload_cmd_singbox_add(int sockfd, char *data, size_t size) {
     LOG_ERRNO("failed writing to file", errno);
     fclose(config_file);
     free(config_path);
+    return errno;
   }
 
   fclose(config_file);
@@ -366,14 +371,15 @@ int payload_cmd_singbox_del(int sockfd, char *data, size_t size) {
   }
 
   int err = unlink(config_path);
-  free(config_path);
   if (err != 0) {
     if (errno != ENOENT) { // do not treat file not found as error
       LOG_ERRNO("unlink failed", errno);
+      free(config_path);
       return errno;
     } else {
       LOG_WARN("file '%s' not found", config_path);
     }
   }
+  free(config_path);
   return 0;
 }
