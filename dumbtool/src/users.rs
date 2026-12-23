@@ -8,6 +8,8 @@ use core::fmt;
 use std::ffi::OsString;
 use std::fmt::Write;
 use std::fs;
+use std::io::Write;
+use std::os::unix::fs::OpenOptionsExt;
 
 pub struct DumbUser {
     name: String,
@@ -48,7 +50,12 @@ impl DumbUser {
         fs::create_dir_all(&user_path)?;
         fs::write(&user_pubkey_path, &public_key.clone().into_bytes())?;
         fs::write(&user_fancyname_path, &fancyname)?;
-        fs::write(&user_blob_file_path, &user_blob)?;
+        let mut user_blob_file = fs::OpenOptions::new()
+            .write(true)
+            .create_new(true)
+            .mode(0o600)
+            .open(&user_blob_file_path)?;
+        user_blob_file.write_all(&user_blob)?;
         Ok(Self {
             name: username.into(),
             fancyname: fancyname.into(),
