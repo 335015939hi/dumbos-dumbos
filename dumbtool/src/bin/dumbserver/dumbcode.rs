@@ -76,7 +76,9 @@ pub async fn main(
     }
 
     if dumbpayload.source_path != "" {
-        let _ = dumbpayload.write_to_file(&dumbpayload.source_path);
+        if let Err(e) = dumbpayload.write_to_file(&dumbpayload.source_path) {
+            Event::error(&"persisting payload expiry".into(), &format!("{e}")).dispatch();
+        }
     }
 
     match dumb::sign(&mut dumbpayload, &get_private_key()) {
