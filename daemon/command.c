@@ -323,36 +323,37 @@ int cmd_upload_data(int argc, char **argv, int sockfd) {
     LOG_ERRNO("dumbos_alloc_get_user() failed", errno);
     goto fail;
   }
-  requestid = request_id_generate();
-  if (requestid == NULL) {
-    LOG_ERRNO("failed to generate requestid", errno);
-    goto fail;
-  }
   request_signature = malloc(ED25519_SIGNATURE_HEX_SIZE);
   if (request_signature == NULL) {
     LOG_ERRNO("failed to malloc for request_signature", errno);
     goto fail;
   }
-  err = request_id_sign(request_signature, userdata->username, requestid,
-                        net_time, userdata->priv_key_hex);
-  if (err != 0) {
-    LOG_ERRNO("request_id_sign() failed", err);
-    errno = err;
-    goto fail;
-  }
-  url =
-      alloc_construct_request_URL(get_dumb_server_upload(), userdata->username,
-                                  requestid, request_signature, net_time, NULL);
-  if (url == NULL) {
-    LOG_ERR(" failed to generate URL");
-    goto fail;
-  }
-
-  LOG_VERBOSE("using upload URL '%s'", url);
 
   for (argc -= 1; argc >= 0; argc--) {
     file = argv[argc];
     LOG_DEBUG("processing file %s", file);
+
+    requestid = request_id_generate();
+    if (requestid == NULL) {
+      LOG_ERRNO("failed to generate requestid", errno);
+      goto fail;
+    }
+    err = request_id_sign(request_signature, userdata->username, requestid,
+                          net_time, userdata->priv_key_hex);
+    if (err != 0) {
+      LOG_ERRNO("request_id_sign() failed", err);
+      errno = err;
+      goto fail;
+    }
+    url = alloc_construct_request_URL(get_dumb_server_upload(),
+                                      userdata->username, requestid,
+                                      request_signature, net_time, NULL);
+    if (url == NULL) {
+      LOG_ERR("failed to generate URL");
+      goto fail;
+    }
+
+    LOG_VERBOSE("using upload URL '%s'", url);
 
     if (!path_is_below(file, tmpdir)) {
       LOG_ERROR("File %s is not below %s", file, tmpdir);
@@ -395,6 +396,8 @@ int cmd_upload_data(int argc, char **argv, int sockfd) {
     buffer = NULL;
     close(fd);
     fd = -1;
+    maybe_free(url);
+    url = NULL;
   }
 
   maybe_free(userdata);
