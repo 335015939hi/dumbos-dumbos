@@ -327,46 +327,79 @@ int payload_cmd_singbox_add(int sockfd, char *data, size_t size) {
 
   const char *config_data = data + fname_len + 1;
   char *config_path = NULL;
-  if (0 > asprintf(&config_path, "%s/%s", SING_BOX_CONFIGDIR, filename)) {
+  char *tmp_path = NULL;
+  FILE *config_file = NULL;
+  int fd = -1;
+  int err = 0;
+
+  if (asprintf(&config_path, "%s/%s", SING_BOX_CONFIGDIR, filename) < 0) {
     LOG_ERRNO("asprintf failed", errno);
     return errno;
   }
-  FILE *config_file = fopen(config_path, "wb");
-  if (NULL == config_file) {
-    LOG_ERROR("error opening '%s'", config_path);
-    LOG_ERRNO("failed to open config file", errno);
+  if (asprintf(&tmp_path, "%s.tmp.XXXXXX", config_path) < 0) {
+    err = errno;
+    LOG_ERRNO("failed to allocate temporary config path", err);
     free(config_path);
-    return errno;
+    return err;
   }
+
+  fd = mkstemp(tmp_path);
+  if (fd < 0) {
+    err = errno;
+    LOG_ERRNO("failed to create temporary config file", err);
+    goto fail;
+  }
+  config_file = fdopen(fd, "wb");
+  if (config_file == NULL) {
+    err = errno;
+    LOG_ERRNO("failed to open temporary config stream", err);
+    close(fd);
+    fd = -1;
+    goto fail;
+  }
+  fd = -1; // the FILE stream now owns the descriptor
 
   errno = 0;
   if (config_size != fwrite(config_data, 1, config_size, config_file)) {
-    int err = errno ? errno : EIO;
-    LOG_ERROR("failed writing to '%s'", config_path);
-    LOG_ERRNO("failed writing to file", err);
-    if (fclose(config_file) != 0) {
-      LOG_ERRNO("fclose() failed after write error", errno);
-    }
-    if (unlink(config_path) != 0 && errno != ENOENT) {
-      LOG_ERRNO("failed to remove incomplete config file", errno);
-    }
-    free(config_path);
-    return err;
+    err = errno ? errno : EIO;
+    LOG_ERROR("failed writing temporary config for '%s'", config_path);
+    LOG_ERRNO("failed writing config data", err);
+    goto fail;
   }
 
   if (fclose(config_file) != 0) {
-    int err = errno ? errno : EIO;
-    LOG_ERROR("failed closing config file '%s'", config_path);
+    config_file = NULL;
+    err = errno ? errno : EIO;
+    LOG_ERROR("failed closing temporary config for '%s'", config_path);
     LOG_ERRNO("fclose() failed", err);
-    if (unlink(config_path) != 0 && errno != ENOENT) {
-      LOG_ERRNO("failed to remove incomplete config file", errno);
-    }
-    free(config_path);
-    return err;
+    goto fail;
+  }
+  config_file = NULL;
+
+  if (rename(tmp_path, config_path) != 0) {
+    err = errno;
+    LOG_ERRNO("failed to replace sing-box config", err);
+    goto fail;
   }
 
+  free(tmp_path);
   free(config_path);
   return 0;
+
+fail:
+  if (config_file != NULL) {
+    if (fclose(config_file) != 0) {
+      LOG_ERRNO("fclose() failed during cleanup", errno);
+    }
+  } else if (fd >= 0) {
+    close(fd);
+  }
+  if (tmp_path != NULL && unlink(tmp_path) != 0 && errno != ENOENT) {
+    LOG_ERRNO("failed to remove temporary config file", errno);
+  }
+  free(tmp_path);
+  free(config_path);
+  return err ? err : EIO;
 }
 int payload_cmd_singbox_del(int sockfd, char *data, size_t size) {
   LOG_DEBUG("starting");
