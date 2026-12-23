@@ -73,6 +73,11 @@ void set_default_server(const char *server) {
 }
 
 void set_tmpdir(const char *path) {
+  if (path == NULL || path[0] == '\0') {
+    errno = EINVAL;
+    LOG_ERRNO("tmpdir must not be empty", errno);
+    return;
+  }
   if (dumb_tmpdir)
     free(dumb_tmpdir);
   int len = strlen(path);
@@ -94,6 +99,12 @@ void set_tmpdir(const char *path) {
 const char *get_tmpdir(void) { return dumb_tmpdir; }
 
 int start_daemon(const struct daemon_opts *const opt) {
+
+  if (opt->tmpdir == NULL || opt->tmpdir[0] == '\0') {
+    errno = EINVAL;
+    LOG_ERRNO("tmpdir must not be empty", errno);
+    return EINVAL;
+  }
 
   signal(SIGCHLD, SIG_IGN);
 
