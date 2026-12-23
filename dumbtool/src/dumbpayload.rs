@@ -17,6 +17,9 @@ impl DumbPayload {
     pub fn from_file(path: &String) -> Result<Self> {
         dumb::read_from_file(path)
     }
+    pub fn from_file_header_only(path: &String) -> Result<Self> {
+        dumb::read_from_file_header_only(path)
+    }
     pub fn from_u8(data: &Vec<u8>) -> Result<Self> {
         dumb::u8_to_dumbpayload(data)
     }
@@ -30,6 +33,23 @@ impl DumbPayload {
         user: &DumbUser,
         log_rejects: bool,
     ) -> Result<Option<Self>> {
+        DumbPayload::_get_private(directory, code, user, log_rejects, false)
+    }
+    pub fn get_private_header_only(
+        directory: &String,
+        code: &String,
+        user: &DumbUser,
+        log_rejects: bool,
+    ) -> Result<Option<Self>> {
+        DumbPayload::_get_private(directory, code, user, log_rejects, true)
+    }
+    fn _get_private(
+        directory: &String,
+        code: &String,
+        user: &DumbUser,
+        log_rejects: bool,
+        header_only: bool,
+    ) -> Result<Option<Self>> {
         let path = match dumbutil::create_code_filename(directory, user.name(), code) {
             Ok(path) => path,
             Err(msg) => {
@@ -42,17 +62,24 @@ impl DumbPayload {
         };
         match Path::new(&path).try_exists() {
             Ok(v) => match v {
-                true => match DumbPayload::from_file(&path) {
-                    Ok(mut v) => {
-                        v.is_personal = true;
-                        return Ok(Some(v));
+                true => {
+                    let payload = if header_only {
+                        DumbPayload::from_file_header_only(&path)
+                    } else {
+                        DumbPayload::from_file(&path)
+                    };
+                    match payload {
+                        Ok(mut v) => {
+                            v.is_personal = true;
+                            return Ok(Some(v));
+                        }
+                        Err(e) => {
+                            Event::error(&format!("getting '{path}' for {user}"), &format!("{e}"))
+                                .dispatch();
+                            return Err(e);
+                        }
                     }
-                    Err(e) => {
-                        Event::error(&format!("getting '{path}' for {user}"), &format!("{e}"))
-                            .dispatch();
-                        return Err(e);
-                    }
-                },
+                }
                 false => {
                     if log_rejects {
                         Event::reject_code(user.name(), code, false, &"no code found".into())
@@ -73,6 +100,23 @@ impl DumbPayload {
         user: Option<&DumbUser>,
         log_rejects: bool,
     ) -> Result<Option<Self>> {
+        DumbPayload::_get_global(directory, code, user, log_rejects, false)
+    }
+    pub fn get_global_header_only(
+        directory: &String,
+        code: &String,
+        user: Option<&DumbUser>,
+        log_rejects: bool,
+    ) -> Result<Option<Self>> {
+        DumbPayload::_get_global(directory, code, user, log_rejects, true)
+    }
+    fn _get_global(
+        directory: &String,
+        code: &String,
+        user: Option<&DumbUser>,
+        log_rejects: bool,
+        header_only: bool,
+    ) -> Result<Option<Self>> {
         let user = match user {
             Some(u) => u.name(),
             None => &"<System>".into(),
@@ -89,16 +133,24 @@ impl DumbPayload {
         };
         match Path::new(&path).try_exists() {
             Ok(v) => match v {
-                true => match DumbPayload::from_file(&path) {
-                    Ok(v) => {
-                        return Ok(Some(v));
+                true => {
+                    let payload = if header_only {
+                        DumbPayload::from_file(&path)
+                    } else {
+                        DumbPayload::from_file_header_only(&path)
+                    };
+
+                    match payload {
+                        Ok(v) => {
+                            return Ok(Some(v));
+                        }
+                        Err(e) => {
+                            Event::error(&format!("getting '{path}' for {user}"), &format!("{e}"))
+                                .dispatch();
+                            return Err(e);
+                        }
                     }
-                    Err(e) => {
-                        Event::error(&format!("getting '{path}' for {user}"), &format!("{e}"))
-                            .dispatch();
-                        return Err(e);
-                    }
-                },
+                }
                 false => {
                     if log_rejects {
                         Event::reject_code(user, code, false, &"no code found".into()).dispatch();

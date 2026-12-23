@@ -133,6 +133,70 @@ bool dp_is_expired_compare(struct DUMB_PAYLOAD *payload, time_t cur_time) {
   return expire <= cur_time;
 }
 
+// this is for dumbserver
+void *dp_malloc_load_header_only(const char *path, size_t *ret_size) {
+  size_t size;
+  int fd;
+  struct DUMB_PAYLOAD *payload;
+  int err;
+  struct stat stat;
+  LOG_DEBUG("started");
+
+  LOG_DEBUG("using path '%s'", path);
+
+  fd = open(path, O_RDONLY);
+  if (fd < 0) {
+    LOG_ERRNO("failed to open", errno);
+    return NULL;
+  }
+  LOG_VERBOSE("opened file '%s',fd=%d", path, fd);
+
+  err = fstat(fd, &stat);
+  if (err < 0) {
+    LOG_ERRNO("failed to fstat", errno);
+    close(fd);
+    return NULL;
+  }
+
+  size = stat.st_size;
+  LOG_VERBOSE("file size is %ld", size);
+  if (size < sizeof(struct DUMB_PAYLOAD)) {
+    LOG_ERR("file too small");
+    errno = EINVAL;
+    close(fd);
+    return NULL;
+  }
+  // TODO: set a max payload size
+  if (size > SIZE_MAX - 1) {
+    errno = EOVERFLOW;
+    LOG_ERR("file too big");
+    close(fd);
+    return NULL;
+  }
+
+  // set size to the header size
+  size = sizeof(struct DUMB_PAYLOAD);
+
+  payload = malloc(sizeof(struct DUMB_PAYLOAD));
+  if (payload == NULL) {
+    LOG_ERRNO("failed to malloc", errno);
+    close(fd);
+    return NULL;
+  }
+
+  err = read_all(fd, payload, size);
+  if (err < 0) {
+    LOG_ERRNO("failed to read_all()", errno);
+    maybe_free(payload);
+    close(fd);
+    return NULL;
+  }
+
+  close(fd);
+  *ret_size = size;
+  return payload;
+}
+
 void *dp_malloc_load(const char *path, size_t *ret_size) {
   size_t size;
   int fd;

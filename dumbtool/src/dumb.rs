@@ -91,6 +91,7 @@ unsafe extern "C" {
     fn dp_get_command(payload: *const DUMB_PAYLOAD) -> *const c_char;
     fn dp_set_command(payload: *mut DUMB_PAYLOAD, command: *const c_char) -> c_int;
     fn dp_malloc_load(path: *const c_char, ret_size: *mut usize) -> *mut DUMB_PAYLOAD;
+    fn dp_malloc_load_header_only(path: *const c_char, ret_size: *mut usize) -> *mut DUMB_PAYLOAD;
     fn dp_validate_size(payload: *const DUMB_PAYLOAD, detected_full_size: usize) -> bool;
     fn dp_set_data(
         payload: *mut DUMB_PAYLOAD,
@@ -232,6 +233,26 @@ pub fn read_from_file(path: &String) -> Result<DumbPayload> {
         }
         if !dp_validate_size(payload, size) {
             bail!("malformed payload detected (stated size doesn't match detected size)");
+        }
+    }
+    return Ok(DumbPayload {
+        ptr: payload,
+        size: size,
+        is_personal: false,
+        source_path: path.clone(),
+    });
+}
+
+pub fn read_from_file_header_only(path: &String) -> Result<DumbPayload> {
+    let mut size: usize = 0;
+    let payload: *mut DUMB_PAYLOAD;
+    unsafe {
+        payload =
+            dp_malloc_load_header_only(CString::new(path.as_str()).unwrap().as_ptr(), &mut size);
+        if payload == std::ptr::null_mut() {
+            let err = errno::errno();
+            let err = io::Error::from_raw_os_error(err.0);
+            return Err(err).context("dp_malloc_load_header_only() failed");
         }
     }
     return Ok(DumbPayload {
