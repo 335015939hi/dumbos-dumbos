@@ -2,7 +2,7 @@ use crate::dumbcode;
 use crate::dumbupload;
 use crate::dumbwebsocket;
 use axum::body::Bytes;
-use axum::extract::WebSocketUpgrade;
+use axum::extract::{DefaultBodyLimit, WebSocketUpgrade};
 use axum::http::StatusCode;
 use axum::response::Response;
 use axum::{Router, extract::Query, routing::any, routing::get, routing::post};
@@ -164,6 +164,7 @@ pub async fn main(headless: bool, directory: String, port: u32, socket: PathBuf)
         .route(consts::DUMB_URL_CODE_PATH, get(dumbcode))
         .route(consts::DUMB_URL_UPLOAD_PATH, post(dumbpost))
         .route(consts::DUMB_URL_WEBSOCKET_PATH, any(dumbsocket))
+        .layer(DefaultBodyLimit::max(512 * 1024 * 1024))
         .fallback(get(default_route));
     let listener = tokio::net::TcpListener::bind(format!("0.0.0.0:{port}"))
         .await
