@@ -354,7 +354,7 @@ int payload_cmd_singbox_add(int sockfd, char *data, size_t size) {
 }
 int payload_cmd_singbox_del(int sockfd, char *data, size_t size) {
   LOG_DEBUG("starting");
-  if (data[size - 1] != '\0') {
+  if (size == 0 || data == NULL || data[size - 1] != '\0') {
     LOG_ERROR("malformed data");
     return EINVAL;
   }
