@@ -304,6 +304,10 @@ pub fn main(
                                     vec![]
                                 }
                             }
+                        } else if codetype == "singboxdel" {
+                            data = CString::new(singbox_config_name.clone())
+                                .unwrap()
+                                .into_bytes_with_nul();
                         }
 
                         if (codetype == "singboxadd" || codetype == "singboxdel")
